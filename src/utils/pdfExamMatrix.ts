@@ -1,3 +1,4 @@
+import { COMPETENCY_SUMMARY_TITLE } from '../data/competencies';
 import { layoutPdfText, type PdfTextFragment } from './pdfTextLayout';
 import { isMatrixLevelHeading, matrixLevel, matrixQuestionType, matrixReferences, normalizeMatrixText, type MatrixQuestionType, type MatrixRow } from './examMatrix';
 
@@ -81,6 +82,22 @@ function createGrid({ rules, fragments }: MatrixPage) {
     return { columns, rows, cell };
 }
 
+const compact = (text: string) => normalizeMatrixText(text).replace(/ /g, '');
+const summaryTitle = compact(COMPETENCY_SUMMARY_TITLE);
+
+/** Bản đặc tả do web xuất có thêm bảng phân bố theo thành tố năng lực ở cuối; bảng đó không có YCCĐ nên bỏ từ tên bảng trở xuống. */
+function withoutCompetencySummary(page: MatrixPage): MatrixPage {
+    const lines = new Map<number, PdfTextFragment[]>();
+    for (const fragment of page.fragments) {
+        const y = Math.round(fragment.y);
+        lines.set(y, [...(lines.get(y) ?? []), fragment]);
+    }
+    const title = [...lines].find(([, line]) => compact(line.sort((a, b) => a.x - b.x).map(({ text }) => text).join('')) === summaryTitle);
+    if (!title) return page;
+    const [y] = title;
+    return { fragments: page.fragments.filter(fragment => fragment.y > y + 1), rules: page.rules.filter(([, bottom]) => bottom > y) };
+}
+
 function readHeader(grid: ReturnType<typeof createGrid>) {
     const headerY = grid.rows.find(y => grid.columns.some(x => {
         const label = normalizeMatrixText(grid.cell(x, y).text);
@@ -108,7 +125,8 @@ function readHeader(grid: ReturnType<typeof createGrid>) {
     return { header, outcomeColumn, topicColumns, levelColumn, typeColumn, sectionColumn, logicalColumns };
 }
 
-export function parsePdfMatrix(pages: MatrixPage[]) {
+export function parsePdfMatrix(source: MatrixPage[]) {
+    const pages = source.map(withoutCompetencySummary);
     const rows: MatrixRow[] = [];
     const unreadPages: number[] = [];
     const grades = new Set<number>();
@@ -152,7 +170,7 @@ export function parsePdfMatrix(pages: MatrixPage[]) {
     let previousTable: { pageIndex: number; columns: number[]; schema: NonNullable<ReturnType<typeof readHeader>> } | undefined;
     let previousEntries: MatrixRow[] = [];
     pages.forEach((page, pageIndex) => {
-        if (!page.fragments.length) {
+        if (!source[pageIndex].fragments.length) {
             unreadPages.push(pageIndex + 1);
             return;
         }

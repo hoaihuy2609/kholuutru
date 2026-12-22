@@ -17,6 +17,8 @@ export const COMPETENCY_GROUPS = {
     3: 'Vận dụng kiến thức, kĩ năng đã học',
 } as const;
 export const COMPETENCY_SOURCE = 'Tài liệu tìm hiểu chương trình môn Vật lí, Bộ GD&ĐT – Trường ĐHSP Hà Nội, 2019';
+/** Tên bảng tổng hợp dưới bản đặc tả; phần đọc ma trận từ PDF dựa vào tên này để bỏ qua bảng. */
+export const COMPETENCY_SUMMARY_TITLE = 'Phân bố câu/ý và điểm theo thành tố năng lực vật lí';
 
 const LIST: [code: string, text: string][] = [
     ['1.1', 'Nhận biết và nêu được các đối tượng, khái niệm, hiện tượng, quy luật, quá trình vật lí'],

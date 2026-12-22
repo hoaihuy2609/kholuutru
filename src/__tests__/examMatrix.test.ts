@@ -217,6 +217,32 @@ describe('exam matrix', () => {
         expect(rows[1].page).toBe(3);
     });
 
+    it('ignores the competency summary that the app prints under its own specification', () => {
+        const page = (offset: number, summary: boolean): MatrixPage => {
+            const table = (bottom: number, edges: number[]) => [...[0, 100, 350, 450].map(x => [x, bottom, x, bottom + edges[edges.length - 1]]),
+                ...edges.map(y => [0, bottom + y, 450, bottom + y])];
+            const text = (x: number, y: number, value: string) => ({ x, y, text: value, width: 32, height: 10 });
+            return {
+                rules: [...table(offset, [0, 40, 80]), ...(summary ? table(0, [0, 40, 80]) : [])],
+                fragments: [text(8, offset + 55, 'Nội dung'), text(107, offset + 55, 'Yêu cầu cần đạt'), text(355, offset + 55, 'Nhiều lựa chọn'),
+                    text(8, offset + 15, 'Bài 23'), text(107, offset + 15, 'Nêu được đơn vị đo công.'), text(355, offset + 15, '2'),
+                    ...(summary ? [text(8, 95, 'Phân bố câu/ý và điểm '), text(140, 95, 'theo thành tố năng lực vật lí'),
+                        text(8, 15, '1. Nhận thức vật lí'), text(107, 15, '[1.1]'), text(355, 15, '2')] : [])],
+            };
+        };
+        const { rows, unreadPages } = parsePdfMatrix([page(120, true)]);
+        expect(rows).toEqual(parsePdfMatrix([page(120, false)]).rows);
+        expect(rows.map(row => [row.topic, row.outcome, row.count])).toEqual([['Bài 23', 'Nêu được đơn vị đo công.', 2]]);
+        // Bảng nằm riêng ở trang sau thì trang đó không bị báo là không đọc được.
+        const alone = page(120, true);
+        alone.fragments = alone.fragments.filter(fragment => fragment.y < 100);
+        alone.rules = alone.rules.filter(rule => rule[1] < 100);
+        const split = parsePdfMatrix([page(0, false), alone]);
+        expect(split.rows).toHaveLength(1);
+        expect(split.unreadPages).toEqual([]);
+        expect(unreadPages).toEqual([]);
+    });
+
     it('enforces type and level before comparing requirements that use different wording', () => {
         const row: MatrixRow = {
             section: 'Phần I', topic: 'Điện trường', outcome: 'Nêu được biểu thức tính cường độ điện trường',

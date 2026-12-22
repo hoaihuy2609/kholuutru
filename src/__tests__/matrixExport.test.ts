@@ -179,6 +179,30 @@ describe('matrix and specification export', () => {
         expect(html).not.toContain('[3.1]');
     });
 
+    it('sums questions, points and percentages per physics competency, keeping the ones without questions', () => {
+        const allocations = [{ ...allocation, count: 3, points: 0.25 }, { ...allocation, type: 'dung_sai' as const, level: 0, count: 1 }];
+        const settings = { ...defaultMatrixExportSettings(), targetScore: 1.75 };
+        const summary = (codes: (string | undefined)[][]) => {
+            const selections = makeSelections(allocations).map((selection, index) => ({ ...selection,
+                statementOutcomes: selection.slot.type === 'dung_sai' ? ['A', 'B', 'C', 'D'] : undefined, competencies: codes[index] }));
+            const html = matrixExportHtml(buildMatrixExport(allocations, selections, settings));
+            const table = html.match(/<div class="competency-summary">[\s\S]*?<\/div>/)?.[0];
+            return table?.split('<tbody>')[1].split('</tr>').slice(0, -1)
+                .map(row => (row.includes('class="missing"') ? '!' : '') + [...row.matchAll(/<(?:th|td)[^>]*>([^<]*)</g)].map(cell => cell[1]).join('|'));
+        };
+        expect(summary([['1.1'], ['1.4'], ['3.1'], ['1.5', '3.1', '3.1', '3.2']])).toEqual([
+            '1. Nhận thức vật lí|[1.1], [1.4], [1.5]|2|1|3|0,75|42,9',
+            '!2. Tìm hiểu thế giới tự nhiên dưới góc độ vật lí|-|-|-|0|0|0',
+            '3. Vận dụng kiến thức, kĩ năng đã học|[3.1], [3.2]|1|3|4|1|57,1',
+            'Tổng|3|4|7|1,75|100',
+        ]);
+        // Câu chưa gắn mã có dòng riêng để cộng lại vẫn đủ câu, đủ điểm.
+        expect(summary([['1.1'], [undefined], ['2.4'], ['1.5', '3.1', undefined, '3.2']])?.slice(-2)).toEqual([
+            'Chưa gắn mã năng lực|-|1|1|2|0,5|28,6', 'Tổng|3|4|7|1,75|100',
+        ]);
+        expect(summary([[undefined], [undefined], [undefined], []])).toBeUndefined();
+    });
+
     it('starts a new specification page when the next block does not fit, counting the height of the lesson name', () => {
         const block = (height: number, topic?: number, topicHeight = 0) => ({ height, topic, topicHeight });
         expect(specificationPages([], 100, 100)).toEqual([]);
