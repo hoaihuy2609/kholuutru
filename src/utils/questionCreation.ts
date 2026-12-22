@@ -29,9 +29,10 @@ export interface QuestionCreateBatch {
 }
 
 const QUESTION_KEYS = ['type', 'question_text', 'choices', 'correctChoice', 'statements', 'cognitive_level', 'solution',
-  'short_answer', 'spec_line', 'competency', 'programme_row', 'programme_match', 'learning_outcomes', 'image_svg', 'image_layout', 'image_width',
+  'short_answer', 'spec_line', 'competency', 'programme_row', 'programme_match', 'learning_outcomes', 'image_svg', 'tikz_code', 'image_layout', 'image_width',
   'question_table', 'solution_images', 'source_note'];
 const svg = (value: unknown) => typeof value === 'string' && /^<svg[\s>]/.test(value.trim()) && value.length <= 200000;
+const tikz = (value: unknown) => value === undefined || (text(value, 20000) && /\\begin\{tikzpicture\}/.test(value as string));
 
 /** Lỗi của một câu (rỗng khi hợp lệ), viết để giáo viên đọc. */
 function questionErrors(question: unknown, type: StudyQuestionType, chapterId: string): string[] {
@@ -110,6 +111,11 @@ function questionErrors(question: unknown, type: StudyQuestionType, chapterId: s
   if (question.image_svg !== undefined && !svg(question.image_svg)) errors.push('hình vẽ phải là mã SVG.');
   if (question.solution_images !== undefined && !(Array.isArray(question.solution_images) && question.solution_images.length <= 4
     && question.solution_images.every((image: unknown) => object(image) && svg(image.svg)))) errors.push('hình của lời giải phải là mã SVG.');
+  // Mã TikZ đi kèm để sửa hình ngay trên web; hình hiển thị vẫn là SVG.
+  if (!tikz(question.tikz_code) || (question.tikz_code !== undefined && question.image_svg === undefined)
+    || (Array.isArray(question.solution_images) && question.solution_images.some((image: unknown) => object(image) && !tikz(image.tikz)))) {
+    errors.push('mã TikZ không hợp lệ hoặc thiếu hình SVG đi kèm.');
+  }
   if (question.question_table !== undefined && !normalizeQuestionTable(question.question_table)) errors.push('bảng trong đề bài không hợp lệ.');
   if (question.source_note !== undefined && !text(question.source_note, 500)) errors.push('ghi chú nguồn không hợp lệ.');
   if (question.image_layout !== undefined && !['auto', 'right', 'bottom'].includes(question.image_layout)) errors.push('kiểu đặt hình không hợp lệ.');
@@ -148,7 +154,7 @@ function storedQuestion(question: Obj, number: number, sourceNote?: string): Obj
   const solution = question.type === 'tu_luan' ? question.solution.trim() + '\nTrả lời ngắn: ' + question.short_answer.trim() + '.' : question.solution ?? '';
   const stored: Obj = {
     question_no: 'Câu ' + number, question_text: question.question_text, question_latex: '', type: question.type,
-    solution, tikz_code: '', image_svg: question.image_svg ?? '', image_url: '', image_telegram_file_id: '',
+    solution, tikz_code: question.tikz_code ?? '', image_svg: question.image_svg ?? '', image_url: '', image_telegram_file_id: '',
     image_layout: question.image_layout ?? 'auto',
     steps: question.type === 'tu_luan' ? steps(solution) : [],
     statements: question.type === 'dung_sai' ? question.statements.map((item: Obj) => ({

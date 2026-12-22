@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SelectedQuestionItem } from '../services/examLatexService';
-import { answerOf, choicesLocked, examCodes, examVariantsSheetHtml, shortAnswerOf, shuffleExam, type ExamShuffleOptions } from '../utils/examShuffle';
+import { answerOf, examAnswerTableHtml, answerTableParts, choicesLocked, examCodes, examVariantsSheetHtml, shortAnswerOf, shuffleExam, type ExamShuffleOptions } from '../utils/examShuffle';
 
 const choice = (index: number): SelectedQuestionItem => ({ id: 'tn' + index, questionNo: 'Câu ' + index, qText: 'Câu trắc nghiệm ' + index,
     type: 'trac_nghiem', choices: ['một ' + index, 'hai ' + index, 'ba ' + index, 'bốn ' + index], correctChoice: 'B',
@@ -68,6 +68,19 @@ describe('exam shuffle', () => {
         for (const variant of variants) expect(variant.questions.slice(-3).map(question => question.id)).toEqual(['w1', 'w2', 'w3']);
         const html = examVariantsSheetHtml(variants);
         expect(html).toContain('PHẦN III. TRẢ LỜI NGẮN');
+        expect(html).not.toContain('PHẦN IV');
+    });
+
+    it('puts every objective part in the answer table of a single-code exam', () => {
+        const written: SelectedQuestionItem = { id: 'w', questionNo: 'Câu 1', qText: 'Tự luận', type: 'written', statements: [] };
+        const parts = answerTableParts([...exam, written]);
+        expect(parts.map(({ part }) => part)).toEqual(['I', 'II', 'III']);
+        expect(parts.map(({ first }) => first)).toEqual([1, 1, 1]);
+        expect(parts[1].answers[0]).toBe('ĐSĐS');
+        const joined = answerTableParts([...exam, written], true);
+        expect(joined[1].first).toBe(joined[0].answers.length + 1);
+        const html = examAnswerTableHtml([...exam, written]);
+        for (const text of ['PHẦN II. ĐÚNG/SAI', '>ĐSĐS<', 'PHẦN III. TRẢ LỜI NGẮN', '>10<']) expect(html).toContain(text);
         expect(html).not.toContain('PHẦN IV');
     });
 
