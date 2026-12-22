@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { applyQuestionCreate, getQuestionCreateHistory, reviewQuestionCreate, undoQuestionCreateBatch } from '../src/services/outcomeExchangeService';
 import { COGNITIVE_LEVELS } from '../src/utils/cognitiveLevels';
 import { STUDY_QUESTION_TYPES } from '../src/utils/studyLibrary';
+import { competencyLabel } from '../src/data/competencies';
 import { lessonLine } from '../src/data/lessonLines';
 import { SolutionQuestionPrompt } from './SolutionRenderer';
 
@@ -59,11 +60,12 @@ export default function ChapterQuestionCreate({ chapterId, busy, run, onApplied 
             <p className="text-xs text-stone-600"><span className="font-bold text-stone-900">{question.question_no}</span>
               {question.type !== 'dung_sai' && ' · ' + COGNITIVE_LEVELS[question.cognitive_level]}
               {question.type === 'trac_nghiem' && ' · đáp án ' + question.correctChoice}
-              {question.spec_line && ' · ' + (lessonLine(question.spec_line)?.text ?? question.spec_line)}</p>
+              {question.spec_line && ' · ' + (lessonLine(question.spec_line)?.text ?? question.spec_line)}
+              {question.competency && ' · ' + competencyLabel(question.competency)}</p>
             <SolutionQuestionPrompt content={JSON.stringify({ type: 'physics_solution', data: { questions: [question] } })} />
             {question.type === 'dung_sai' && <ul className="space-y-1 text-xs text-stone-700">
-              {question.statements.map((item: { label: string; verdict: boolean; cognitive_level: number; spec_line?: string }) => <li key={item.label}>
-                {item.label}) {item.verdict ? 'Đúng' : 'Sai'} · {COGNITIVE_LEVELS[item.cognitive_level]}{item.spec_line ? ' · ' + (lessonLine(item.spec_line)?.text ?? item.spec_line) : ''}
+              {question.statements.map((item: { label: string; verdict: boolean; cognitive_level: number; spec_line?: string; competency?: string }) => <li key={item.label}>
+                {item.label}) {item.verdict ? 'Đúng' : 'Sai'} · {COGNITIVE_LEVELS[item.cognitive_level]}{item.spec_line ? ' · ' + (lessonLine(item.spec_line)?.text ?? item.spec_line) : ''}{item.competency ? ' · ' + competencyLabel(item.competency) : ''}
               </li>)}
             </ul>}
             <details className="text-xs"><summary className="cursor-pointer font-semibold text-amber-900">Lời giải</summary>

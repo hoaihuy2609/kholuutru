@@ -30,6 +30,8 @@ export interface LessonCandidate {
     programmeMatch?: ProgrammeMatch;
     lesson?: number;
     specLines?: readonly (string | undefined)[];
+    /** Mã năng lực của câu; Đúng/Sai có một mã cho mỗi ý. */
+    competencies?: readonly (string | undefined)[];
     outcomes?: readonly string[];
     /** Nội dung câu để xem trước (JSON physics_solution). */
     preview?: () => string;
@@ -56,6 +58,8 @@ export interface LessonUnit<C extends LessonCandidate = LessonCandidate> {
     level: number;
     /** Dòng YCCĐ của đơn vị; rỗng khi chưa gắn hoặc mức của dòng khác mức của đơn vị. */
     line?: LessonLine;
+    /** Mã năng lực vật lí của đơn vị, ví dụ 1.1. */
+    competency?: string;
 }
 
 /** Bài của ma trận kèm số câu cần; undefined khi có nội dung không phải bài có dòng YCCĐ. */
@@ -92,7 +96,8 @@ export function lessonUnits<C extends LessonCandidate>(candidate: C): LessonUnit
     return levels.map((level, index) => {
         const line = shown(lessonLine(candidate.specLines?.[index]));
         return { candidate, index, level, label: candidate.item.type === 'dung_sai' ? 'abcd'[index] : '',
-            line: line && line.chapterId === candidate.chapterId && line.level === level ? line : undefined };
+            line: line && line.chapterId === candidate.chapterId && line.level === level ? line : undefined,
+            competency: candidate.competencies?.[index] };
     });
 }
 
@@ -242,7 +247,7 @@ export function lessonSelections(allocations: readonly MatrixAllocation[], topic
             : candidate.item.type === 'dung_sai' ? '' : candidate.outcomes?.[0] ?? '');
         const sources = [...new Set(lessonUnits(candidate).flatMap(unit => unit.line ? [lessonLineSource(unit.line)] : []))];
         selections.push({ slot, item: candidate.item, outcome: outcomes[0], fixedOutcome: true,
-            statementOutcomes: candidate.item.type === 'dung_sai' ? outcomes : undefined,
+            statementOutcomes: candidate.item.type === 'dung_sai' ? outcomes : undefined, competencies: candidate.competencies,
             curriculumSource: sources.join('; ') || undefined, preview: candidate.preview });
     }
     return { selections, codes };

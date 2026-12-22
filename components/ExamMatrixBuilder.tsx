@@ -25,6 +25,8 @@ export interface MatrixCandidate {
     lesson?: number;
     /** Dòng YCCĐ theo bài (lessonLines) của câu; Đúng/Sai có một dòng cho mỗi ý a, b, c, d. */
     specLines?: (string | undefined)[];
+    /** Mã năng lực vật lí của câu; Đúng/Sai có một mã cho mỗi ý a, b, c, d. */
+    competencies?: (string | undefined)[];
     preview: () => string;
 }
 

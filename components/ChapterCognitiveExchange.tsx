@@ -3,9 +3,11 @@ import { applyChapterCognitive, getCognitiveHistory, reviewChapterCognitive, und
 import { COGNITIVE_LEVELS, questionLevelLabel } from '../src/utils/cognitiveLevels';
 import { PROGRAMME_MATCH_LABELS, programmeRow, programmeRowLabel, readProgrammeMatch } from '../src/data/programmeRows';
 import { lessonLine, lessonLineLabel } from '../src/data/lessonLines';
+import { competency, competencyLabel } from '../src/data/competencies';
 
 const button = 'rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-stone-50 disabled:opacity-50';
 const limit = 10 * 1024 * 1024;
+const codeText = (code: unknown) => competency(code) ? competencyLabel(String(code)) : 'chưa có';
 
 export default function ChapterCognitiveExchange({ chapterId, busy, run, onApplied, initialText = '' }: {
   chapterId: string; busy: boolean; run: (task: () => Promise<void>) => Promise<void>;
@@ -28,7 +30,7 @@ export default function ChapterCognitiveExchange({ chapterId, busy, run, onAppli
   return <section className="space-y-4">
     <div className="space-y-3 rounded-xl border bg-white p-4">
       <h3 className="font-bold">Nhập mức độ theo câu và mệnh đề</h3>
-      <p className="text-sm text-stone-600">Nhận biết · Thông hiểu · Vận dụng. Câu Đúng/Sai lưu riêng mức độ của a, b, c, d. File này cũng dùng để gắn câu vào dòng YCCĐ chương trình của bản đặc tả.</p>
+      <p className="text-sm text-stone-600">Nhận biết · Thông hiểu · Vận dụng. Câu Đúng/Sai lưu riêng mức độ của a, b, c, d. File này cũng dùng để gắn dòng YCCĐ và mã năng lực [1.1], [2.4], [3.1]… của bản đặc tả.</p>
       <input type="file" accept=".json,application/json" disabled={busy} aria-label="Chọn JSON mức độ"
         onChange={event => {
           const file = event.target.files?.[0]; event.target.value = '';
@@ -58,13 +60,15 @@ export default function ChapterCognitiveExchange({ chapterId, busy, run, onAppli
         <p className="line-clamp-2 text-stone-500">{change.source.text}</p>
         {change.fields.map(field => {
           if (field.key === 'statements') return <div key={field.key} className="flex flex-wrap gap-2">
-            {(field.after.value as { label: string; cognitive_level?: number; spec_line?: string }[]).map((statement, index) => {
-              const before = (field.before.value as { cognitive_level?: number; spec_line?: string }[])[index];
+            {(field.after.value as { label: string; cognitive_level?: number; spec_line?: string; competency?: string }[]).map((statement, index) => {
+              const before = (field.before.value as { cognitive_level?: number; spec_line?: string; competency?: string }[])[index];
               const line = lessonLine(statement.spec_line);
               return <span key={statement.label} className="rounded bg-blue-50 px-2 py-1 text-blue-950">
                 {statement.label}) {before.cognitive_level === statement.cognitive_level ? COGNITIVE_LEVELS[statement.cognitive_level ?? 0]
                   : COGNITIVE_LEVELS[before.cognitive_level ?? 0] + ' → ' + COGNITIVE_LEVELS[statement.cognitive_level ?? 0]}
                 {before.spec_line !== statement.spec_line && <span className="block text-xs text-blue-900">{line ? lessonLineLabel(line) : 'chưa có dòng YCCĐ'}</span>}
+                {before.competency !== statement.competency && <span className="ml-1 font-semibold">
+                  {before.competency ? codeText(before.competency) + ' → ' : ''}{codeText(statement.competency)}</span>}
               </span>;
             })}
           </div>;
@@ -72,6 +76,8 @@ export default function ChapterCognitiveExchange({ chapterId, busy, run, onAppli
             const line = lessonLine(field.after.value);
             return <p key={field.key}><span className="font-semibold">Dòng YCCĐ: </span>{line ? lessonLineLabel(line) : String(field.after.value)}</p>;
           }
+          if (field.key === 'competency') return <p key={field.key}><span className="font-semibold">Năng lực: </span>
+            {field.before.present ? codeText(field.before.value) + ' → ' : ''}{codeText(field.after.value)} {competency(field.after.value)?.text}</p>;
           if (field.key === 'programme_row') {
             const row = programmeRow(field.after.value);
             const before = programmeRow(field.before.value);

@@ -1,5 +1,6 @@
 import katex from 'katex';
 import katexStyles from 'katex/dist/katex.min.css?inline';
+import { COMPETENCY_GROUPS, COMPETENCY_SOURCE, competency, competencyLabel, uniqueCompetencies } from '../data/competencies';
 import { matrixSpecificationRows, type MatrixExportDocument, type MatrixExportType } from './matrixExport';
 
 const escape = (text: string) => text.replace(/[&<>"']/g, char =>
@@ -53,6 +54,7 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
     }
     const totals = formats.map(({ type }) => [1, 2, 3].map(level => units.filter(unit => unit.type === type && unit.level === level).length));
     const points = formats.map(({ type }) => sum(units.filter(unit => unit.type === type).map(unit => unit.points)));
+    const usedCodes = uniqueCompetencies(units.map(unit => unit.competency));
     const specification: string[] = [];
     const widthCount = 3 + formats.length * 2;
     let topicNumber = 0;
@@ -84,8 +86,13 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
                 const references = (type: MatrixExportType) => editable
                     ? row.units.filter(unit => unit.type === type).map(unit => `<span class="ref" data-question="${escape(unit.questionId)}" title="Xem câu này trong đề">${escape(unit.reference)}</span>`).join(', ')
                     : row.references[type].map(escape).join(', ');
+                // Ô (n)(NL) của Công văn 7991: số câu/ý, dưới là các mã năng lực của những câu/ý đó.
+                const count = (type: MatrixExportType) => {
+                    const codes = uniqueCompetencies(row.units.filter(unit => unit.type === type).map(unit => unit.competency));
+                    return (row.references[type].length || '-') + (codes.length ? '<br>' + codes.map(code => `<span class="nl">${escape(competencyLabel(code))}</span>`).join(', ') : '');
+                };
                 specification.push(`<tr${editedRow ? ' class="edited"' : ''}>${frame()}<td class="left outcome"${cellAttributes}>${text(row.outcome || 'Chưa xác định YCCĐ')}</td>
-                    ${formats.map(({ type }) => `<td>${row.references[type].length || '-'}</td>`).join('')}
+                    ${formats.map(({ type }) => `<td>${count(type)}</td>`).join('')}
                     ${formats.map(({ type }) => `<td class="references">${references(type) || '-'}</td>`).join('')}</tr>`);
             }
             if (!rows.length) specification.push(`<tr><td>${topicNumber}</td><th class="left">${text(topic.topic)}</th><td class="left">Chưa chọn câu.</td>${formats.map(() => '<td>-</td><td>-</td>').join('')}</tr>`);
@@ -96,6 +103,10 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
     const warnings = draft && document.issues.length
         ? `<aside class="draft-note"><strong>BẢN NHÁP - chưa chốt theo ma trận phân bổ.</strong><br>${document.issues.map(text).join('<br>')}</aside>` : '';
     const scope = settings.scope.trim() || [...new Set(topics.map(topic => topic.chapter))].join('; ');
+    const competencyNote = usedCodes.length ? `<div class="parts-note"><p>Mã trong ngoặc vuông dưới số câu/ý là thành tố năng lực vật lí (theo ${escape(COMPETENCY_SOURCE)}):</p>${([1, 2, 3] as const).map(group => {
+        const codes = usedCodes.filter(code => competency(code)!.group === group);
+        return codes.length ? `<p><strong>${group}. ${escape(COMPETENCY_GROUPS[group])}:</strong> ${codes.map(code => `${escape(competencyLabel(code))} ${escape(competency(code)!.text)}`).join('; ')}.</p>` : '';
+    }).join('')}</div>` : '';
     const body = `<header class="document-header">
             ${settings.school.trim() ? `<p class="school">${text(settings.school)}</p>` : ''}
             <h1>MA TRẬN VÀ BẢN ĐẶC TẢ<br>${text(settings.title)}</h1>
@@ -120,10 +131,10 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
         <section class="specification-section"><h2>II. BẢN ĐẶC TẢ ĐỀ KIỂM TRA</h2>
             <table class="specification"><colgroup><col style="width:4%"><col style="width:17%"><col style="width:40%">
             ${formats.map(() => `<col style="width:${countWidth}%">`).join('')}${formats.map(() => `<col style="width:${referenceWidth}%">`).join('')}</colgroup>
-            <thead><tr><th rowspan="2">STT</th><th rowspan="2">Nội dung/<br>đơn vị kiến thức</th><th rowspan="2">Mức độ đánh giá / Yêu cầu cần đạt</th><th colspan="${formats.length}">Số câu/ý</th><th colspan="${formats.length}">Mã câu/ý trong đề</th></tr>
+            <thead><tr><th rowspan="2">STT</th><th rowspan="2">Nội dung/<br>đơn vị kiến thức</th><th rowspan="2">Mức độ đánh giá / Yêu cầu cần đạt</th><th colspan="${formats.length}">Số câu/ý${usedCodes.length ? ' [năng lực]' : ''}</th><th colspan="${formats.length}">Mã câu/ý trong đề</th></tr>
             <tr>${[0, 1].map(() => formats.map(({ type, label }) => `<th class="type-head ${colors[type]}">${text(label)}</th>`).join('')).join('')}</tr></thead>
             <tbody>${specification.join('')}</tbody><tbody class="totals"><tr><th colspan="3" class="left">Tổng số câu/ý</th>${formats.map(({ type }) => `<td>${units.filter(unit => unit.type === type).length}</td>`).join('')}<td colspan="${formats.length}">${document.questionCount} câu / ${document.unitCount} câu, ý</td></tr></tbody></table>
-            <p class="parts-note">Mã câu/ý đánh số theo từng phần của đề: ${formats.map(({ part, label }) => 'Phần ' + part + ' – ' + text(label)).join('; ')}.</p>
+            <p class="parts-note">Mã câu/ý đánh số theo từng phần của đề: ${formats.map(({ part, label }) => 'Phần ' + part + ' – ' + text(label)).join('; ')}.</p>${competencyNote}
         </section>`;
     return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>${escape(settings.title)} - Ma trận và đặc tả${draft ? ' - Bản nháp' : ''}</title><style>
         ${katexStyles}
@@ -155,7 +166,8 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
         .note { font-size: 9.5pt; margin-top: 2mm; }
         td.outcome { line-height: 1.3; text-align: justify; }
         .type-head { font-style: italic; font-weight: normal; }
-        .parts-note { font-size: 9.5pt; margin-top: 2mm; }
+        .parts-note { font-size: 9.5pt; margin-top: 2mm; break-inside: avoid; }
+        .nl { white-space: nowrap; }
         .level-row td:nth-child(n+3) { background: #f7f5ee; }
         .level-row { break-after: avoid; }
         .references { font-weight: bold; }

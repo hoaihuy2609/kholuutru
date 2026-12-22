@@ -138,6 +138,25 @@ describe('matrix and specification export', () => {
         expect(html).not.toContain('BẢN NHÁP');
     });
 
+    it('prints the competency codes under the number of questions with a legend of the codes in use', () => {
+        const allocations = [{ ...allocation, count: 3 }, { ...allocation, type: 'tu_luan' as const, level: 3, count: 1 }];
+        const plain = makeSelections(allocations);
+        const settings = { ...defaultMatrixExportSettings(), targetScore: 1 };
+        const before = matrixExportHtml(buildMatrixExport(allocations, plain, settings));
+        expect(before).not.toContain('class="nl"');
+        expect(before).not.toContain('năng lực');
+        const codes = ['2.4', '1.1', '2.4', undefined];
+        const result = buildMatrixExport(allocations, plain.map((selection, index) => ({ ...selection, competencies: [codes[index]] })), settings);
+        // Câu chưa gắn mã không làm đề thành bản nháp.
+        expect(result.issues).toEqual([]);
+        const html = matrixExportHtml(result);
+        expect(html).toContain('<td>3<br><span class="nl">[1.1]</span>, <span class="nl">[2.4]</span></td>');
+        expect(html).toContain('<td>1</td>');
+        expect(html).toContain('Số câu/ý [năng lực]');
+        expect(html).toContain('[2.4] Thực hiện kế hoạch');
+        expect(html).not.toContain('[3.1]');
+    });
+
     it('splits one question into its own requirement row when its outcome is typed differently, and merges it back on equal text', () => {
         const selections = makeSelections([allocation]);
         const settings = { ...defaultMatrixExportSettings(), targetScore: 0.5 };

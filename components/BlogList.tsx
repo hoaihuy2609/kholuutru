@@ -13,6 +13,7 @@ import QuestionTable from './QuestionTable';
 import { normalizeQuestionImageWidth } from '../src/utils/questionImage';
 import { questionEnergyMatrixTopic, questionOutcomes, type MatrixQuestionDraft } from '../src/utils/examMatrix';
 import { programmeRow, readProgrammeMatch } from '../src/data/programmeRows';
+import { readCompetency } from '../src/data/competencies';
 import { lessonLine, lessonOfProgrammeRow } from '../src/data/lessonLines';
 import type { MatrixCandidate } from './ExamMatrixBuilder';
 import { COGNITIVE_LEVELS, questionLevel, questionLevels, readCognitiveLevel } from '../src/utils/cognitiveLevels';
@@ -91,6 +92,7 @@ interface StoredQuestion extends Partial<Pick<SelectedQuestionItem,
     programme_row?: unknown;
     programme_match?: unknown;
     spec_line?: unknown;
+    competency?: unknown;
     question_text?: string;
     question_images?: StudyImage[];
     solution_images?: StudyImage[];
@@ -655,6 +657,9 @@ const BlogList: React.FC<BlogListProps> = ({
                 specLines: question.type === 'dung_sai'
                     ? (Array.isArray(question.statements) ? question.statements.map(statement => specLineOf(chapter?.id, (statement as { spec_line?: unknown }).spec_line)) : undefined)
                     : [specLineOf(chapter?.id, question.spec_line)],
+                competencies: question.type === 'dung_sai'
+                    ? (Array.isArray(question.statements) ? question.statements.map(statement => readCompetency((statement as { competency?: unknown }).competency)) : undefined)
+                    : [readCompetency(question.competency)],
                 preview: () => JSON.stringify({ ...solution, data: { questions: [question] } }),
             }];
         });

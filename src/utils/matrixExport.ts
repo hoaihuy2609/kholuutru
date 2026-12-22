@@ -40,6 +40,8 @@ export interface MatrixExportSelection {
     fixedOutcome?: boolean;
     /** True-false only: the requirement line of each statement a, b, c, d (empty when the statement has none). */
     statementOutcomes?: readonly string[];
+    /** Mã năng lực của câu; Đúng/Sai có một mã cho mỗi ý a, b, c, d. */
+    competencies?: readonly (string | undefined)[];
     /** Nội dung câu (JSON physics_solution) để hiện đề bài cạnh bản đặc tả. */
     preview?: () => string;
 }
@@ -58,6 +60,8 @@ export interface MatrixExportUnit {
     fullReference: string;
     outcome: string;
     curriculumSource?: string;
+    /** Mã năng lực vật lí, ví dụ 1.1; trống khi câu/ý chưa gắn. */
+    competency?: string;
     claim?: string;
     points: number;
 }
@@ -202,7 +206,7 @@ export function buildMatrixExport(allocations: MatrixAllocation[], selections: M
             const unit: MatrixExportUnit = { key, slotId: slot.id, questionId: item.id,
                 chapterId: slot.chapterId, chapter: slot.chapter, topicId: slot.topicId, topic: slot.topic,
                 type: slot.type, level, reference: 'C' + number + suffix, fullReference: fullReference + suffix,
-                outcome, curriculumSource: selection.curriculumSource,
+                outcome, curriculumSource: selection.curriculumSource, competency: selection.competencies?.[index],
                 claim: item.statements?.[index]?.claim,
                 points: Number.isFinite(rawPoints) && rawPoints > 0 ? rawPoints : 0 };
             if (!outcome) issues.push(unit.fullReference + ': chưa xác định YCCĐ cụ thể.');

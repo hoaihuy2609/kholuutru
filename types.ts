@@ -46,6 +46,9 @@ export interface SolutionStep {
 
 export interface SolutionStatement {
   cognitive_level?: number;
+  /** Dòng YCCĐ theo bài và mã năng lực của ý, gắn qua JSON. */
+  spec_line?: string;
+  competency?: string;
   label: 'a' | 'b' | 'c' | 'd';
   claim: string;
   claim_latex: string;
