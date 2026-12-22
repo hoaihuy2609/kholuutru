@@ -1,7 +1,7 @@
 import React, { useDeferredValue, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   X, RotateCcw, Palette, Droplets, Sliders, Layout,
-  Layers, CheckSquare, ChevronDown, Download, Printer, Shuffle
+  Layers, Check, CheckSquare, ChevronDown, Copy, Download, Printer, Shuffle
 } from 'lucide-react';
 import { examVariantsSheetHtml, isFixedPart, MAX_EXAM_VARIANTS, SHUFFLE_PARTS, shuffleExam, type ShufflePartType } from '../src/utils/examShuffle';
 import { applyExamImageWidths, examImageKey, examImageWidth, type ExamImageWidths } from '../src/utils/examImageSizes';
@@ -156,6 +156,12 @@ export const ExamStyleModal: React.FC<ExamStyleModalProps> = ({
     [variants, config.mathFont, config.enableSectionTitles, config.isCustomColor, config.customColor, config.themeColor]);
   const sheetHtml = shuffle.enabled && shuffle.sheet ? answerSheetHtml : '';
   const previewVariant = variants.find(variant => variant.code === previewCode) ?? variants[0];
+  const [texCopied, setTexCopied] = useState(false);
+  useEffect(() => {
+    if (!texCopied) return;
+    const timer = setTimeout(() => setTexCopied(false), 2500);
+    return () => clearTimeout(timer);
+  }, [texCopied]);
   const titleId = useId();
   const sectionTitlesId = useId();
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -189,7 +195,17 @@ export const ExamStyleModal: React.FC<ExamStyleModalProps> = ({
   const updateShuffle = (patch: Partial<typeof shuffle>) => setShuffle(previous => ({ ...previous, ...patch }));
   const partCounts = Object.fromEntries(SHUFFLE_PARTS.map(({ type }) => [type, sizedQuestions.filter(question => question.type === type).length]));
 
-  // 1. Tải file .tex (mã nguồn cho ai cần); trộn đề thì mỗi mã một file, gói trong .zip.
+  // Copy mã nguồn .tex để dán thẳng vào Overleaf; trộn đề thì lấy mã đề đang xem trước.
+  const handleCopyTex = async () => {
+    try {
+      await navigator.clipboard.writeText(previewVariant
+        ? generateExamLatex(previewVariant.questions, { ...config, examCode: previewVariant.code }) : generateExamLatex(sizedQuestions, config));
+      setTexCopied(true);
+    } catch {
+      alert('Trình duyệt đang chặn việc copy. Vui lòng cho phép, hoặc bấm nút tải file .tex bên cạnh.');
+    }
+  };
+  // Tải file .tex cho ai cần giữ; trộn đề thì mỗi mã một file, gói trong .zip.
   const handleDownloadTex = async () => {
     if (!variants.length) {
       const tex = generateExamLatex(sizedQuestions, config);
@@ -251,10 +267,17 @@ export const ExamStyleModal: React.FC<ExamStyleModalProps> = ({
             >
               <RotateCcw aria-hidden="true" className="size-4" /> <span className="hidden sm:inline">Mặc định</span>
             </button>
+            <button type="button" onClick={() => void handleCopyTex()} title="Copy mã nguồn LaTeX để dán vào Overleaf"
+              className={'inline-flex min-h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2 text-xs font-semibold hover:bg-stone-100 sm:min-w-32 '
+                + (texCopied ? 'text-green-800' : 'text-stone-700')}>
+              {texCopied ? <Check aria-hidden="true" className="size-4" /> : <Copy aria-hidden="true" className="hidden size-4 sm:block" />}
+              <span aria-live="polite">{texCopied ? 'Đã copy' : <>Copy<span className="max-sm:sr-only"> mã nguồn</span></>}
+                {previewVariant ? <span className="max-sm:sr-only">{` (mã ${previewVariant.code})`}</span> : ''}</span>
+            </button>
             <button type="button" onClick={() => void handleDownloadTex()} aria-label={variants.length ? 'Tải mã nguồn .tex các mã đề (.zip)' : 'Tải mã nguồn .tex'}
-              className="inline-flex min-h-9 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-2 text-xs font-semibold text-stone-700 hover:bg-stone-100">
-              <Download aria-hidden="true" className="hidden size-4 sm:block" />
-              <span className="hidden sm:inline">Mã nguồn</span> .tex{variants.length ? ' (.zip)' : ''}
+              title={variants.length ? `Tải mã nguồn cả ${variants.length} mã đề (.zip)` : 'Tải mã nguồn về máy (.tex)'}
+              className="grid size-9 place-items-center rounded-md text-stone-700 hover:bg-stone-100">
+              <Download aria-hidden="true" className="size-4" />
             </button>
             <button type="button" onClick={handlePrint} aria-label={variants.length ? `Xuất ${variants.length} mã đề ra PDF` : 'Xuất đề thi ra PDF'}
               className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md bg-amber-800 px-2.5 text-xs font-semibold text-white hover:bg-amber-900 sm:px-3">
