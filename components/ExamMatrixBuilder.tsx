@@ -27,6 +27,8 @@ export interface MatrixCandidate {
     specLines?: (string | undefined)[];
     /** Mã năng lực vật lí của câu; Đúng/Sai, Tự luận có một mã cho mỗi ý. */
     competencies?: (string | undefined)[];
+    /** Ghi chú nguồn của câu, ví dụ “Câu do AI hỗ trợ biên soạn”. */
+    sourceNote?: string;
     preview: () => string;
 }
 
