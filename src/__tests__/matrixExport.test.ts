@@ -175,7 +175,7 @@ describe('matrix and specification export', () => {
         expect(html).toContain('<td>3<br><span class="nl">[1.1]</span>, <span class="nl">[2.4]</span></td>');
         expect(html).toContain('<td>1</td>');
         expect(html).toContain('Số câu/ý [năng lực]');
-        expect(html).toContain('[2.4] Thực hiện kế hoạch');
+        expect(html).toContain('<dt>[2.4]</dt><dd>Thực hiện kế hoạch.</dd>');
         expect(html).not.toContain('[3.1]');
     });
 
