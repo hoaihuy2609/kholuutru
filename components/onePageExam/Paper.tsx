@@ -1,0 +1,149 @@
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { DEFAULT_EXAM_STYLE, examPrintDocument, renderExamPrintBody, renderExamVariantsBody, type ExamStyleConfig, type SelectedQuestionItem } from '../../src/services/examLatexService';
+import { examVariantsSheetHtml, type ExamVariant } from '../../src/utils/examShuffle';
+import { paginateSpecification } from '../../src/utils/matrixExportPrint';
+
+/** CSS của trang in, đổi để dùng được trong một khung nhỏ trên màn hình (shadow root). */
+const scoped = (html: string) => (html.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '').replace(/@font-face\s*\{[^}]*\}/g, '')
+    .replace(/@page\s*\{(?:[^{}]|\{[^{}]*\})*\}/g, '').replace(/\bbody(?=\s*\{)/g, '.page');
+export const EXAM_CSS = scoped(examPrintDocument());
+export const specParts = (html: string) => ({ css: scoped(html), body: html.match(/<body>([\s\S]*)<\/body>/)?.[1] ?? '' });
+
+/** Tờ giấy: nội dung HTML của bản in đặt trong shadow root để kiểu chữ của trang không lẫn vào. */
+export function Paper({ css, html, natural, decorate, stamp, className = '', label }: {
+    css: string; html: string;
+    /** Chiều rộng thật của trang (px); có thì thu nhỏ cả trang cho vừa khung. */
+    natural?: number;
+    decorate?: (page: HTMLElement) => void | (() => void);
+    /** Đổi thì gắn lại các nút vào trang (ngoài lúc nội dung đổi). */
+    stamp?: string;
+    className?: string; label?: string;
+}) {
+    const host = useRef<HTMLDivElement>(null);
+    const page = useRef<HTMLDivElement>(null);
+    const style = useRef<HTMLStyleElement>(null);
+    const [, ready] = useState(0);
+    useLayoutEffect(() => {
+        const element = host.current!;
+        const root = element.shadowRoot ?? element.attachShadow({ mode: 'open' });
+        root.replaceChildren();
+        style.current = document.createElement('style');
+        page.current = document.createElement('div');
+        page.current.className = 'page';
+        root.append(style.current, page.current);
+        ready(value => value + 1);
+    }, []);
+    useLayoutEffect(() => { if (style.current) style.current.textContent = css; }, [css]);
+    useLayoutEffect(() => { if (page.current) page.current.innerHTML = html; }, [html]);
+    useLayoutEffect(() => page.current ? decorate?.(page.current) : undefined, [html, stamp]);
+    useEffect(() => {
+        if (!natural || !host.current) return;
+        const element = host.current;
+        const fit = () => { if (page.current) page.current.style.setProperty('zoom', String(Math.min(1, Math.max(0.42, element.clientWidth / natural)))); };
+        const observer = new ResizeObserver(fit);
+        observer.observe(element);
+        fit();
+        return () => observer.disconnect();
+    }, [natural]);
+    return <div ref={host} className={className} role="document" aria-label={label} />;
+}
+
+const NO_ANSWERS = { exportAnswerTable: false, exportDetailedSolution: false };
+
+/** Tiêu đề từng phần kèm tổng điểm của phần, như đề mẫu. */
+export function withPartPoints(config: ExamStyleConfig, scores: Record<string, number>, on: boolean): ExamStyleConfig {
+    if (!on) return config;
+    const add = (title: string, type: string) => scores[type] ? title + ' (' + String(Math.round(scores[type] * 100) / 100).replace('.', ',') + ' điểm)' : title;
+    return { ...config, choice4Title: add(config.choice4Title, 'trac_nghiem'), trueFalseTitle: add(config.trueFalseTitle, 'dung_sai'),
+        shortAnswerTitle: add(config.shortAnswerTitle, 'tu_luan'), writtenTitle: add(config.writtenTitle, 'written') };
+}
+
+export const examBody = (items: SelectedQuestionItem[], config: ExamStyleConfig) => renderExamPrintBody(items, { ...config, ...NO_ANSWERS });
+export const variantsBody = (variants: ExamVariant[], config: ExamStyleConfig) => renderExamVariantsBody(variants, { ...config, ...NO_ANSWERS });
+
+/** Chỉ phần đáp án và hướng dẫn giải, giữ đầu đề. Nhiều mã đề: bảng đáp án từng mã, bảng đối chiếu, rồi lời giải theo đề gốc. */
+export function answerBody(items: SelectedQuestionItem[], config: ExamStyleConfig, variants: ExamVariant[], detailed: boolean) {
+    const template = document.createElement('template');
+    template.innerHTML = renderExamPrintBody(items, { ...config, exportAnswerTable: !variants.length, exportDetailedSolution: detailed });
+    const main = template.content.querySelector('main')!;
+    const children = [...main.children] as HTMLElement[];
+    const first = children.findIndex(element => element.style.pageBreakBefore === 'always' || element.style.breakBefore === 'page');
+    children.slice(config.enableBox ? 1 : 0, first < 0 ? undefined : first).forEach(element => element.remove());
+    if (variants.length) {
+        const sheet = document.createElement('div');
+        sheet.innerHTML = examVariantsSheetHtml(variants, { continuous: !config.enableSectionTitles, color: config.isCustomColor ? config.customColor : config.themeColor });
+        const rest = first < 0 ? null : children[first];
+        for (const part of [...sheet.children]) main.insertBefore(part, rest);
+        if (rest) {
+            const note = document.createElement('p');
+            note.textContent = 'Lời giải dưới đây đánh số theo đề gốc; dùng bảng đối chiếu để tìm câu tương ứng của từng mã đề.';
+            note.style.cssText = 'text-align:center;font-style:italic;font-size:10pt;margin:0 0 10px;page-break-before:always';
+            rest.style.pageBreakBefore = 'auto'; rest.style.marginTop = '0';
+            main.insertBefore(note, rest);
+        }
+    }
+    const start = main.children[config.enableBox ? 1 : 0] as HTMLElement | undefined;
+    if (start) { start.style.pageBreakBefore = 'auto'; start.style.marginTop = '0'; }
+    return template.innerHTML;
+}
+
+const bare: ExamStyleConfig = { ...DEFAULT_EXAM_STYLE, mathFont: 'Latin Modern', enableBox: false, enableSectionTitles: false, shortAnswerBoxes: false };
+const cache = new Map<string, string>();
+/** Một câu đứng riêng, không số câu, để xem trong danh sách chọn. */
+export function questionHtml(item: SelectedQuestionItem) {
+    let html = cache.get(item.id);
+    if (html === undefined) {
+        const template = document.createElement('template');
+        template.innerHTML = renderExamPrintBody([item], { ...bare, ...NO_ANSWERS });
+        template.content.querySelector('.exam-question-text > b')?.remove();
+        html = template.innerHTML;
+        cache.set(item.id, html);
+    }
+    return html;
+}
+/** Lời giải (hoặc hướng dẫn chấm) của một câu. */
+export function solutionHtml(item: SelectedQuestionItem) {
+    const template = document.createElement('template');
+    template.innerHTML = renderExamPrintBody([item], { ...bare, exportAnswerTable: false, exportDetailedSolution: true });
+    const main = template.content.querySelector('main')!;
+    const block = main.lastElementChild!.querySelector('[data-question-id]') as HTMLElement | null;
+    if (block && item.type !== 'written') block.querySelector('.exam-question-text')?.remove();
+    if (block && item.type === 'written') block.firstElementChild?.remove();
+    main.replaceChildren(...(block ? [block] : []));
+    return template.innerHTML;
+}
+
+/** Chờ chữ và hình của trang in tải xong; hình nào quá 20 giây chưa về thì không chờ nữa. */
+async function settled(win: Window) {
+    void win.document.body.offsetHeight;
+    const images = [...win.document.images].filter(image => !image.complete)
+        .map(image => new Promise<void>(resolve => { image.addEventListener('load', () => resolve(), { once: true }); image.addEventListener('error', () => resolve(), { once: true }); }));
+    await Promise.race([Promise.all([win.document.fonts.ready, ...images]), new Promise(resolve => setTimeout(resolve, 20_000))]);
+    await new Promise(resolve => setTimeout(resolve, 250));
+}
+
+export interface PrintJob { html: string; paginate?: boolean }
+/** Mở một cửa sổ rồi in lần lượt từng file, mỗi file một hộp thoại in. Trả về false khi trình duyệt không cho mở cửa sổ. */
+export async function printJobs(jobs: PrintJob[]) {
+    let popup: Window | null = null;
+    try { popup = window.open('', '_blank'); } catch { popup = null; }
+    if (!popup) return false;
+    const win = popup;
+    for (const job of jobs) {
+        if (win.closed) break;
+        win.document.open();
+        win.document.write(job.html);
+        win.document.close();
+        await settled(win);
+        if (win.closed) break;
+        if (job.paginate) paginateSpecification(win.document);
+        await new Promise<void>(resolve => {
+            const timer = setInterval(() => { if (win.closed) finish(); }, 400);
+            const finish = () => { clearInterval(timer); resolve(); };
+            win.addEventListener('afterprint', finish, { once: true });
+            win.focus();
+            win.print();
+        });
+    }
+    return true;
+}
