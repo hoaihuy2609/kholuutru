@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Download, Eye, FileJson, FilePlus, History, ListChecks, Pencil, Printer, Upload } from 'lucide-react';
 import OutcomeReviewPrint from './OutcomeReviewPrint';
-import ChapterQuestionCorrections, { displayChanges } from './ChapterQuestionCorrections';
+import ChapterQuestionCorrections, { ChangeValue, displayChanges } from './ChapterQuestionCorrections';
 import ChapterCognitiveExchange from './ChapterCognitiveExchange';
 import ChapterQuestionCreate from './ChapterQuestionCreate';
 import ChapterDraftPublish from './ChapterDraftPublish';
@@ -14,15 +14,10 @@ import { applyChapterOutcomes, exportChapterOutcomes, getOutcomeHistory, reviewC
   reviewOutcomeUndo, undoChapterOutcomes, type OutcomeBatch, type ChapterOutcomePreview,
   type ChapterOutcomeResult } from '../src/services/outcomeExchangeService';
 import { getStudyLibrary } from '../src/services/blogService';
+import { downloadJson } from '../src/utils/downloadJson';
 
 const button = 'inline-flex items-center justify-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-stone-50 disabled:opacity-50';
 const primary = button + ' !border-amber-800 !bg-amber-800 !text-white';
-function downloadJson(name: string, data: unknown) {
-  const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json;charset=utf-8' }));
-  const link = document.createElement('a');
-  link.href = url; link.download = name; document.body.append(link); link.click(); link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
 function Outcomes({ value }: { value: OutcomeValue }) {
   if (!value.present || value.value == null || (Array.isArray(value.value) && !value.value.length)) return <p className="text-stone-500">Chưa có YCCĐ</p>;
   const list = Array.isArray(value.value) ? value.value : [value.value];
@@ -198,8 +193,8 @@ export default function ChapterOutcomeExchange({ chapter, onChanged }: {
           {review.preview.corrections?.map(change => <article key={change.source.question_id} className="space-y-2 rounded-xl border border-amber-200 bg-white p-4 text-sm">
             <h4 className="font-bold">Sửa nội dung · {change.source.lesson} · {change.source.label}</h4>
             {displayChanges(change, !!review.batchId).map(field => <div key={field.label} className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-lg bg-stone-50 p-3"><p className="font-semibold">{field.label} · Hiện tại</p><p className="whitespace-pre-wrap break-words">{field.a}</p></div>
-              <div className="rounded-lg bg-emerald-50 p-3"><p className="font-semibold">{field.label} · Sau thay đổi</p><p className="whitespace-pre-wrap break-words">{field.b}</p></div>
+              <div className="rounded-lg bg-stone-50 p-3"><p className="font-semibold">{field.label} · Hiện tại</p><ChangeValue value={field.a} image={field.image} /></div>
+              <div className="rounded-lg bg-emerald-50 p-3"><p className="font-semibold">{field.label} · Sau thay đổi</p><ChangeValue value={field.b} image={field.image} /></div>
             </div>)}
           </article>)}
           {review.preview.changes.map(change => <article key={change.question_id} className="space-y-2 rounded-xl border bg-white p-4 text-sm">

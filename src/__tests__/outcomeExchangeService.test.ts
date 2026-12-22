@@ -20,6 +20,7 @@ vi.mock('../services/blogService', () => ({
   getStudyLibrary: async () => ({ blogs: structuredClone(state.db.get('physivault_blogs_local') ?? []).filter((r: any) => !r.kind), lessons: [] }),
   syncBlogs: state.sync,
 }));
+import { exportChapterFigures } from '../services/figureExportService';
 import { applyChapterOutcomes, exportChapterOutcomes, getOutcomeHistory, reviewChapterOutcomes,
   reviewOutcomeUndo, undoChapterOutcomes, OUTCOME_SYNC_KEY, reviewChapterCorrections, applyChapterCorrections,
   getCorrectionHistory, undoChapterCorrections, reviewChapterCognitive, applyChapterCognitive,
@@ -121,6 +122,44 @@ describe('outcome exchange transactions', () => {
     records[0].content = JSON.stringify(updated);
     await undoChapterCorrections(chapter, batch.id);
     doc.data.questions[1].learning_outcomes = ['YCCĐ nhập sau'];
+    expect(JSON.parse(state.db.get(KEY)[0].content)).toEqual(doc);
+  });
+
+  it('exports every figure with its slot, replaces only the listed ones and restores them on undo', async () => {
+    const [post] = state.db.get(KEY);
+    const q0 = { type: 'trac_nghiem', question_text: 'Đề [image:h1]', choices: ['1', '2', '3', '4'], correctChoice: 'A', solution: 'Giải',
+      image_telegram_file_id: 'main', image_url: '', image_width: 40, image_layout: 'right',
+      question_images: [{ key: 'h1', file_id: 'inline', layout: 'bottom', width: 50 }], solution_images: [{ key: 'lg', url: 'https://x/lg.png' }, { svg: '<svg old/>' }] };
+    const q1 = { type: 'trac_nghiem', question_text: 'Không hình', choices: ['1', '2', '3', '4'], correctChoice: 'A', solution: '' };
+    const doc = { type: 'physics_solution', data: { ...q0, questions: [q0, q1] } };
+    post.content = JSON.stringify(doc);
+    state.db.set(KEY, [post]);
+
+    const read = vi.fn(async (src: string) => { if (src.endsWith('lg.png')) return 'data:image/jpeg;base64,AA'; throw new Error('Mất mạng.'); });
+    const exported = await exportChapterFigures(chapter, undefined, read);
+    expect(exported).toMatchObject({ withFigures: 1, total: 4, failed: 2 });
+    expect(exported.file.questions.map(question => question.figures.map(figure => figure.slot))).toEqual([['main', 'question:0', 'solution:0', 'solution:1'], []]);
+    expect(exported.file.questions[0].figures[2]).toMatchObject({ image: 'data:image/jpeg;base64,AA' });
+    expect(exported.file.questions[0].figures[3]).toMatchObject({ svg: '<svg old/>' });
+
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
+    const tikz = '\\begin{tikzpicture}\\end{tikzpicture}';
+    const packet = (figures: unknown, question_id = 'post:0') => JSON.stringify({ schema: 'physivault.questions.update.v1', chapter_id: chapter,
+      export_id: exported.file.export_id, updates: [{ question_id, set: { figures } }] });
+    for (const bad of [[], [{ slot: 'main', svg: 'x' }], [{ slot: 'main', svg, tikz: 'x' }], [{ slot: 'choice:0', svg }], [{ slot: 'main', svg, width: 5 }],
+      [{ slot: 'main', svg }, { slot: 'main', svg }]]) await expect(reviewChapterCorrections(chapter, packet(bad))).rejects.toThrow('không hợp lệ');
+    expect((await reviewChapterCorrections(chapter, packet([{ slot: 'main', svg }], 'post:1'))).errors[0]).toContain('Không thấy hình cần thay');
+
+    const preview = await reviewChapterCorrections(chapter, packet([{ slot: 'main', svg, tikz }, { slot: 'question:0', svg, tikz, width: 60 }, { slot: 'solution:1', svg, tikz }]));
+    expect(preview.errors).toEqual([]);
+    await applyChapterCorrections(chapter, preview.input);
+    const saved = JSON.parse(state.db.get(KEY)[0].content).data;
+    const expected = { question_text: q0.question_text, solution: q0.solution, image_svg: svg, tikz_code: tikz, image_telegram_file_id: '', image_width: null,
+      image_layout: 'right', question_images: [{ key: 'h1', layout: 'bottom', svg, tikz, width: 60 }], solution_images: [q0.solution_images[0], { svg, tikz }] };
+    expect(saved.questions[0]).toMatchObject(expected);
+    expect(saved).toMatchObject(expected);
+    expect(saved.questions[1]).toEqual(q1);
+    await undoChapterCorrections(chapter, (await getCorrectionHistory(chapter))[0].id);
     expect(JSON.parse(state.db.get(KEY)[0].content)).toEqual(doc);
   });
 
