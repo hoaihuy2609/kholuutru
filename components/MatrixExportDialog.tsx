@@ -7,7 +7,7 @@ import type { MatrixAllocation } from '../src/utils/matrixPlan';
 import { buildMatrixExport, defaultMatrixExportSettings, MATRIX_EXPORT_FORMATS, type MatrixExportSelection, type MatrixExportSettings, type MatrixExportUnit } from '../src/utils/matrixExport';
 import { competencyLabel } from '../src/data/competencies';
 import { loadMatrixExport, MATRIX_EXPORT_STORAGE_KEY } from '../src/utils/examHeader';
-import { matrixExportHtml, matrixExportNumber } from '../src/utils/matrixExportPrint';
+import { matrixExportHtml, matrixExportNumber, paginateSpecification } from '../src/utils/matrixExportPrint';
 
 
 const field = 'block w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 focus:border-amber-700 focus:outline-none focus:ring-1 focus:ring-amber-700';
@@ -261,7 +261,7 @@ export default function MatrixExportDialog({ allocations, selections, scale = 10
             await popup.document.fonts.ready;
             // Allow the table layout and font substitutions to settle before pagination.
             await new Promise<void>(resolve => popup.requestAnimationFrame(() => popup.requestAnimationFrame(() => resolve())));
-            if (!popup.closed) { popup.focus(); popup.print(); }
+            if (!popup.closed) { paginateSpecification(popup.document); popup.focus(); popup.print(); }
         } catch {
             if (!popup.closed) popup.close();
             setError('Không mở được trang in. Hãy thử lại.');

@@ -33,6 +33,10 @@ export interface MatrixExportHtmlOptions {
     edited?: ReadonlySet<string>;
 }
 
+/** Tên bài trong ô hẹp: cụm ngắn như "Năng lượng." không bị xuống dòng giữa chừng. */
+const topicName = (name: string) => name.includes('$') || name.includes('\\') ? text(name)
+    : name.split(/(?<=\.) /).map(part => part.length <= 16 ? `<span class="whole">${text(part)}</span>` : text(part)).join(' ');
+
 export function matrixExportHtml(document: MatrixExportDocument, draft = false, options: MatrixExportHtmlOptions = {}) {
     const { editable = false, edited } = options;
     const { settings, formats, topics, units } = document;
@@ -67,10 +71,11 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
             const rows = matrixSpecificationRows(topic.units);
             let previousLevel = 0;
             let first = true;
-            // One frame per content: only its first row carries the number and name; the next rows leave those cells
-            // empty with a hidden top border. Avoids tall rowspan cells, which Chromium may push to an almost empty page.
+            // One frame per content: its number and name sit in the middle of a cell that spans all its rows.
+            // paginateSpecification cuts that cell at every page before printing.
+            const height = Math.max(1, rows.length + new Set(rows.map(row => row.level)).size);
             const frame = () => {
-                const cells = first ? `<td>${topicNumber}</td><th class="left">${text(topic.topic)}</th>` : '<td class="merged"></td><th class="left merged"></th>';
+                const cells = first ? `<td class="topic" rowspan="${height}">${topicNumber}</td><th class="topic" rowspan="${height}"><div>${topicName(topic.topic)}</div></th>` : '';
                 first = false;
                 return cells;
             };
@@ -96,7 +101,7 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
                     ${formats.map(({ type }) => `<td>${count(type)}</td>`).join('')}
                     ${formats.map(({ type }) => `<td class="references">${references(type) || '-'}</td>`).join('')}</tr>`);
             }
-            if (!rows.length) specification.push(`<tr><td>${topicNumber}</td><th class="left">${text(topic.topic)}</th><td class="left">Chưa chọn câu.</td>${formats.map(() => '<td>-</td><td>-</td>').join('')}</tr>`);
+            if (!rows.length) specification.push(`<tr>${frame()}<td class="left">Chưa chọn câu.</td>${formats.map(() => '<td>-</td><td>-</td>').join('')}</tr>`);
         }
     }
     // Đủ bốn dạng thì nhường chỗ cho cột mã câu để chữ "Nhiều", "Đúng" không bị bẻ đôi.
@@ -148,7 +153,7 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
         ${katexStyles}
         @page { size: A4 landscape; margin: 12mm 10mm 14mm; @bottom-center { content: "Trang " counter(page); font: italic 10pt "Times New Roman", serif; } }
         * { box-sizing: border-box; }
-        body { margin: 0; color: #17243b; background: white; font: 11pt/1.25 "Times New Roman", serif; }
+        body { margin: 0; color: #17243b; background: white; font: 11pt/1.25 "Times New Roman", serif; text-rendering: geometricPrecision; }
         h1 { margin: 0 0 3mm; text-align: center; font-size: 15pt; line-height: 1.25; }
         h2 { font-size: 12pt; margin: 2mm 0; break-after: avoid; }
         p { margin: .6mm 0; }
@@ -163,7 +168,8 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
         .left { text-align: left; }
         .right { text-align: right; }
         .blank { background: #d9d9d9; }
-        .merged { border-top-style: hidden; }
+        .topic div { text-wrap: balance; }
+        .whole { white-space: nowrap; }
         .chapter { background: #f3f6fa; }
         .chapter-band { background: #e9e7f5; break-after: avoid; }
         .blue { background: #e5effc; } .violet { background: #efe7fc; }
@@ -179,13 +185,14 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
         .codes dl { display: grid; grid-template-columns: 8mm 1fr; row-gap: .3mm; margin: .3mm 0 1mm; }
         .codes dd { margin: 0; text-align: justify; }
         .nl { white-space: nowrap; }
-        .level-row td:nth-child(n+3) { background: #f7f5ee; }
+        .level-row td:not(.topic) { background: #f7f5ee; }
         .level-row { break-after: avoid; }
         .references { font-weight: bold; }
         .draft-banner, .draft-note { padding: 2mm; border: .3mm solid #b45309; color: #92400e; }
         .draft-banner { text-align: center; font-weight: bold; }
         .draft-note { font-size: 10pt; margin-top: 3mm; }
         .specification-section { break-before: page; }
+        .specification + .specification { break-before: page; }
         .katex { font-size: 1em; } .katex-display { margin: 1mm 0; }
         @media screen { body { width: 297mm; min-height: 210mm; padding: 12mm 10mm 14mm; } .specification-section { margin-top: 12mm; border-top: 1px dashed #aaa; padding-top: 3mm; } }
         ${editable ? `@media screen {
@@ -200,4 +207,114 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
         }` : ''}
         @media print { * { print-color-adjust: exact; -webkit-print-color-adjust: exact; } }
     </style></head><body>${body}</body></html>`;
+}
+
+export interface SpecificationBlock {
+    /** Chiều cao các hàng phải đi liền nhau, ví dụ hàng tên mức và YCCĐ đầu tiên của mức đó. */
+    height: number;
+    /** Bài mà khối thuộc về; undefined với hàng tổng. */
+    topic?: number;
+    /** Chiều cao của tên bài: phần khung của bài trên một trang không thấp hơn mức này. */
+    topicHeight?: number;
+}
+
+/** Xếp các khối vào từng trang; trả về vị trí khối mở đầu mỗi trang. */
+export function specificationPages(blocks: readonly SpecificationBlock[], firstRoom: number, room: number) {
+    const starts = blocks.length ? [0] : [];
+    let closed = 0;
+    let open = 0;
+    let topic: number | undefined;
+    blocks.forEach((block, index) => {
+        const same = index > 0 && block.topic !== undefined && block.topic === topic;
+        const nextClosed = same ? closed : closed + Math.max(open, blocks[index - 1]?.topicHeight ?? 0);
+        const nextOpen = (same ? open : 0) + block.height;
+        const limit = starts.length === 1 ? firstRoom : room;
+        if (index > starts[starts.length - 1] && nextClosed + Math.max(nextOpen, block.topicHeight ?? 0) > limit) {
+            starts.push(index);
+            closed = 0;
+            open = block.height;
+        } else {
+            closed = nextClosed;
+            open = nextOpen;
+        }
+        topic = block.topic;
+    });
+    return starts;
+}
+
+const MM = 96 / 25.4;
+/** Khổ A4 ngang trừ lề của @page, chừa 5 mm vì chữ khi in có thể xuống dòng hơi khác trên màn hình. */
+const PAGE_ROOM = (210 - 12 - 14 - 5) * MM;
+
+/**
+ * Chia bảng đặc tả thành mỗi trang một bảng trước khi in: khung của bài bị cắt qua trang vẫn khép kín, trang sau ghi lại
+ * số thứ tự và tên bài, đều nằm giữa phần khung trên trang đó.
+ */
+export function paginateSpecification(doc: Document) {
+    const table = doc.querySelector<HTMLTableElement>('table.specification');
+    const heading = table?.closest('.specification-section')?.querySelector('h2');
+    if (!table?.tHead || !heading) return;
+    const heightOf = (element: Element) => element.getBoundingClientRect().height;
+    interface Block extends SpecificationBlock { rows: HTMLTableRowElement[] }
+    const blocks: Block[] = [];
+    const frames: HTMLTableCellElement[][] = [];
+    let left = 0;
+    let glued = false;
+    for (const row of [...table.tBodies].flatMap(body => [...body.rows])) {
+        const cells = [...row.querySelectorAll<HTMLTableCellElement>(':scope > .topic')];
+        if (cells.length) { frames.push(cells); left = cells[0].rowSpan; }
+        const inTopic = left > 0;
+        if (inTopic) left--;
+        const height = heightOf(row);
+        // Hàng tên chương, hàng tên mức đi liền với hàng ngay sau nó.
+        if (glued) {
+            const block = blocks[blocks.length - 1];
+            block.rows.push(row);
+            block.height += height;
+        } else blocks.push({ rows: [row], height });
+        if (inTopic) blocks[blocks.length - 1].topic = frames.length - 1;
+        glued = row.matches('.chapter-band, .level-row');
+    }
+    for (const block of blocks) if (block.topic !== undefined) {
+        const name = frames[block.topic][1].firstElementChild;
+        block.topicHeight = name ? heightOf(name) + 3 * MM : 0;
+    }
+    const head = heightOf(table.tHead);
+    const above = table.getBoundingClientRect().top - heading.getBoundingClientRect().top + 2 * MM;
+    const starts = specificationPages(blocks, PAGE_ROOM - above - head, PAGE_ROOM - head);
+    const colgroup = table.querySelector('colgroup');
+    const fragment = doc.createDocumentFragment();
+    starts.forEach((start, page) => {
+        const sheet = table.cloneNode(false) as HTMLTableElement;
+        if (colgroup) sheet.append(colgroup.cloneNode(true));
+        sheet.append(table.tHead!.cloneNode(true));
+        let body: HTMLElement | undefined;
+        let source: Element | null = null;
+        const pageBlocks = blocks.slice(start, starts[page + 1]);
+        pageBlocks.forEach((block, index) => {
+            const { topic } = block;
+            const opens = topic !== undefined && (index === 0 || pageBlocks[index - 1].topic !== topic);
+            const span = opens ? pageBlocks.filter(other => other.topic === topic)
+                .reduce((total, other) => total + other.rows.filter(row => !row.matches('.chapter-band')).length, 0) : 0;
+            block.rows.forEach(row => {
+                if (!body || row.parentElement !== source) {
+                    source = row.parentElement;
+                    body = source!.cloneNode(false) as HTMLElement;
+                    sheet.append(body);
+                }
+                const copy = row.cloneNode(true) as HTMLTableRowElement;
+                copy.querySelectorAll(':scope > .topic').forEach(cell => cell.remove());
+                body.append(copy);
+            });
+            if (!opens) return;
+            const target = [...body!.querySelectorAll<HTMLTableRowElement>(':scope > tr')].slice(-block.rows.length).find(row => !row.matches('.chapter-band'))!;
+            target.prepend(...frames[topic].map(cell => {
+                const copy = cell.cloneNode(true) as HTMLTableCellElement;
+                copy.rowSpan = span;
+                return copy;
+            }));
+        });
+        fragment.append(sheet);
+    });
+    table.replaceWith(fragment);
 }
