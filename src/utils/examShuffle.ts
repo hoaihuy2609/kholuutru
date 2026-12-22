@@ -162,6 +162,8 @@ export function answerTableParts(questions: readonly SelectedQuestionItem[], con
     });
 }
 
+export const TRUE_FALSE_KEY_NOTE = 'Đ (đúng) / S (sai) ghi lần lượt cho các ý a, b, c, d.';
+
 /** Bảng đáp án của đề in một mã (HTML): Phần I, II và III; Phần IV chấm theo hướng dẫn chấm. */
 export function examAnswerTableHtml(questions: readonly SelectedQuestionItem[], { continuous = false } = {}) {
     const cell = 'border: 1px solid #333; padding: 6px 3px; text-align: center;';
@@ -175,7 +177,7 @@ export function examAnswerTableHtml(questions: readonly SelectedQuestionItem[], 
                 <tr style="background: #f5f5f5;">${row.map((_, index) => `<th style="${cell}">${first + from + index}</th>`).join('')}</tr>
                 <tr>${row.map(answer => `<td style="${cell} font-weight: bold;">${escapeHtml(answer || '–')}</td>`).join('')}</tr>
             </table>`; }).join('')}
-            ${type === 'dung_sai' ? '<div style="font-size: 9.5pt; font-style: italic;">Đ (đúng) / S (sai) ghi lần lượt cho các ý a, b, c, d.</div>' : ''}
+            ${type === 'dung_sai' ? `<div style="font-size: 9.5pt; font-style: italic;">${TRUE_FALSE_KEY_NOTE}</div>` : ''}
         </div>`;
     }).join('');
 }
