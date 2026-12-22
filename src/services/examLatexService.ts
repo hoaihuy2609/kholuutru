@@ -2,6 +2,7 @@
 // Engine sinh mã LaTeX chuẩn TeX/Overleaf & xử lý xuất bản đề thi
 import renderMathInElement from 'katex/contrib/auto-render';
 import katexStyles from 'katex/dist/katex.min.css?inline';
+import latinModernStyles from '../fonts/latin-modern/latin-modern.css?inline';
 import { normalizeQuestionImageWidth } from '../utils/questionImage';
 import type { QuestionTableData } from '../utils/questionTable';
 import { answerTableParts, examAnswerTableHtml } from '../utils/examShuffle';
@@ -565,6 +566,13 @@ function renderMarkingHtml(question: SelectedQuestionItem): string {
     ${renderStudyImageText(question.solution ?? '', question.solutionImages, 'Hình minh họa hướng dẫn chấm')}`;
 }
 
+/** Phông chữ của đề in. Latin Modern dùng file phông thật (đủ chữ có dấu tiếng Việt), gắn trong examPrintDocument. */
+export function examFontFamily(mathFont: string) {
+  return mathFont === 'Times New Roman' ? "'Times New Roman', serif"
+    : mathFont === 'Computer Modern' ? "'KaTeX_Main', 'Computer Modern', serif"
+    : "'Latin Modern Roman', 'Times New Roman', serif";
+}
+
 export function renderExamPrintBody(questions: SelectedQuestionItem[], config: ExamStyleConfig) {
   const primaryColor = config.isCustomColor ? config.customColor : config.themeColor;
 
@@ -813,15 +821,12 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
     bodyHtml += `</div>`;
   }
 
-  const font = config.mathFont === 'Times New Roman' ? "'Times New Roman', serif"
-    : config.mathFont === 'Computer Modern' ? "'KaTeX_Main', 'Computer Modern', serif"
-    : "'KaTeX_Main', 'Times New Roman', serif";
   const watermark = config.enableWatermark && config.watermarkText.trim()
     ? `<div class="exam-watermark" aria-hidden="true">${escapeHtml(config.watermarkText)}</div>` : '';
   const template = document.createElement('template');
   template.innerHTML = watermark;
   const content = template.content.ownerDocument.createElement('main');
-  content.style.fontFamily = font;
+  content.style.fontFamily = examFontFamily(config.mathFont);
   content.style.setProperty('--math-color', config.mathColor);
   content.innerHTML = bodyHtml;
   renderMathInElement(content, {
@@ -845,6 +850,7 @@ export function examPrintDocument(body = '', title = 'Xem trước đề thi') {
   <title>${escapeHtml(title)}</title>
   <style>
     ${katexStyles}
+    ${latinModernStyles}
     @page { size: A4; margin: 18mm 15mm 18mm 15mm; }
     * { box-sizing: border-box; }
     body { margin: 0; color: #1a1a1a; font: 12pt/1.4 serif; }
@@ -853,7 +859,8 @@ export function examPrintDocument(body = '', title = 'Xem trước đề thi') {
     .katex-display { margin: 6px 0; }
     .exam-question { display: flow-root; margin-bottom: 16px; break-inside: avoid; }
     .exam-question-text { white-space: pre-line; text-align: justify; text-justify: inter-word; line-height: 1.45; color: #1a1a1a; }
-    .exam-part-heading { break-inside: avoid; break-after: avoid; }
+    /* Chừa chỗ cho dấu của chữ hoa (Ầ, Ắ): không có thì tiêu đề ở đầu trang in lem dấu lên cuối trang trước. */
+    .exam-part-heading { padding-top: 2px; break-inside: avoid; break-after: avoid; }
     .exam-question-figure { display: block; max-width: 100%; max-height: 85mm; object-fit: contain; margin: 8px auto; }
     .exam-solution-with-image { display: grid; grid-template-columns: minmax(0, 1fr) 38%; gap: 12px; align-items: start; }
     .exam-statements > div + div { margin-top: 4px; }

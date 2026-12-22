@@ -10,7 +10,7 @@ import { MAX_QUESTION_IMAGE_WIDTH, MIN_QUESTION_IMAGE_WIDTH } from '../src/utils
 import {
   ExamStyleConfig, DEFAULT_EXAM_STYLE, SelectedQuestionItem,
   formatExamSectionNote, generateExamLatex, downloadTexFile,
-  examPrintDocument, printExamDirectlyToPdf, printExamVariantsToPdf, printExamVariantToPdf, printExamAnswerSheetToPdf, renderExamPrintBody
+  examFontFamily, examPrintDocument, printExamDirectlyToPdf, printExamVariantsToPdf, printExamVariantToPdf, printExamAnswerSheetToPdf, renderExamPrintBody
 } from '../src/services/examLatexService';
 
 interface ExamStyleModalProps {
@@ -150,9 +150,10 @@ export const ExamStyleModal: React.FC<ExamStyleModalProps> = ({
     keep: Object.fromEntries(Object.entries(shuffle.keep).map(([type, text]) => [type,
       (text ?? '').split(/[^\d]+/).filter(Boolean).map(Number)])) }) : [], [shuffle, sizedQuestions, config.examCode]);
   /** Bảng đáp án và bảng đối chiếu các mã đề: in riêng được, và in ở cuối file gộp khi bật "Kèm bảng đáp án". */
-  const answerSheetHtml = useMemo(() => variants.length ? examVariantsSheetHtml(variants,
-    { continuous: !config.enableSectionTitles, color: config.isCustomColor ? config.customColor : config.themeColor }) : '',
-    [variants, config.enableSectionTitles, config.isCustomColor, config.customColor, config.themeColor]);
+  const answerSheetHtml = useMemo(() => variants.length ? `<div style="font-family: ${examFontFamily(config.mathFont)}">`
+    + examVariantsSheetHtml(variants, { continuous: !config.enableSectionTitles, color: config.isCustomColor ? config.customColor : config.themeColor })
+    + '</div>' : '',
+    [variants, config.mathFont, config.enableSectionTitles, config.isCustomColor, config.customColor, config.themeColor]);
   const sheetHtml = shuffle.enabled && shuffle.sheet ? answerSheetHtml : '';
   const previewVariant = variants.find(variant => variant.code === previewCode) ?? variants[0];
   const titleId = useId();
