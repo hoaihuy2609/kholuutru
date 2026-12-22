@@ -32,6 +32,20 @@ describe('new questions from JSON', () => {
             .toThrow('trường lạ: extra');
     });
 
+    it('stores the competency code of a question and of each statement, and rejects unknown codes', () => {
+        const parsed = parseQuestionCreateFile(file([
+            { lesson_title: 'X', type: 'tu_luan', questions: [{ ...tl, competency: '3.1' }] },
+            { lesson_title: 'Y', type: 'dung_sai', questions: [{ ...ds, statements: ds.statements.map((item, index) => ({ ...item, ...(index ? { competency: '1.4' } : {}) })) }] },
+        ]));
+        const [short, tf] = planQuestionCreate([], parsed, []).blogs.map(blog => readOutcomeQuestions(blog).questions[0]);
+        expect(short.competency).toBe('3.1');
+        expect(tf.statements.map((item: { competency?: string }) => item.competency)).toEqual([undefined, '1.4', '1.4', '1.4']);
+        expect(() => parseQuestionCreateFile(file([{ lesson_title: 'X', type: 'tu_luan', questions: [{ ...tl, competency: '5.1' }] }])))
+            .toThrow('mã năng lực không có trong tài liệu: [5.1]');
+        expect(() => parseQuestionCreateFile(file([{ lesson_title: 'X', type: 'dung_sai', questions: [{ ...ds, competency: '1.1' }] }])))
+            .toThrow('ở từng ý');
+    });
+
     it('adds lessons and numbered questions, continues an existing lesson, and refuses the same file twice', () => {
         const parsed = parseQuestionCreateFile(file([
             { lesson_title: 'Câu bổ sung · Bài 27', type: 'trac_nghiem', questions: [tn, tn] },

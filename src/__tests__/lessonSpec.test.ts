@@ -81,6 +81,18 @@ describe('specification by lesson', () => {
         expect(doc.units.every(unit => unit.outcome)).toBe(true);
     });
 
+    it('carries competency codes from the bank to every exported question and statement', () => {
+        const choice = { ...question(23, 'trac_nghiem', 1, '23-B1'), competencies: ['1.1'] };
+        const tf = { ...question(23, 'dung_sai', [1, 1, 2, 3], ['23-B1', '23-B1', '23-H2', '23-V2']), competencies: ['1.1', '1.2', '1.4', '3.1'] };
+        expect(lessonUnits(tf).map(unit => unit.competency)).toEqual(['1.1', '1.2', '1.4', '3.1']);
+        const allocations = [allocation(23, 'trac_nghiem', 1, 1), allocation(23, 'dung_sai', 0, 1)];
+        const pool = lessonPool([choice, tf], [chapter]);
+        const { selections } = lessonSelections(allocations, lessonTopics(allocations)!, new Set([choice.item.id, tf.item.id]), pool.byId);
+        const doc = buildMatrixExport(allocations, selections, defaultMatrixExportSettings());
+        expect(doc.units.map(unit => [unit.fullReference, unit.competency])).toEqual([['Phần I - C1', '1.1'],
+            ['Phần II - C1a', '1.1'], ['Phần II - C1b', '1.2'], ['Phần II - C1c', '1.4'], ['Phần II - C1d', '3.1']]);
+    });
+
     it('suggests true-false questions whose statements all have a line first', () => {
         const loose = question(26, 'dung_sai', [2, 2, 3, 3], ['26-H1', undefined, '26-V2', '26-V2']);
         const lined = question(26, 'dung_sai', [1, 2, 2, 3], ['26-B1', '26-H1', '26-H1', '26-V1']);

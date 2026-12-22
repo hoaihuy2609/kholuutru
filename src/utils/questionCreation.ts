@@ -1,4 +1,5 @@
 import type { BlogPost, StudyLesson, StudyQuestionType } from '../../types';
+import { competencyLabel, readCompetency } from '../data/competencies';
 import { lessonLine } from '../data/lessonLines';
 import { programmeRow, readProgrammeMatch } from '../data/programmeRows';
 import { getStudyChapter, isStudyQuestionType, nextStudyQuestionNumber } from './studyLibrary';
@@ -6,7 +7,7 @@ import { getStudyChapter, isStudyQuestionType, nextStudyQuestionNumber } from '.
 /**
  * Nạp câu mới vào kho từ JSON (physivault.questions.create.v1). Mỗi nhóm là một bài trong kho (theo tên và loại câu);
  * bài chưa có thì được tạo. Mỗi nhóm thành một bài viết chứa các câu, đánh số tiếp theo số câu đã có của bài.
- * Câu được kiểm tra đủ trường theo loại, mức độ, dòng YCCĐ và YCCĐ chương trình trước khi lưu.
+ * Câu được kiểm tra đủ trường theo loại, mức độ, dòng YCCĐ, mã năng lực và YCCĐ chương trình trước khi lưu.
  */
 
 export const QUESTION_CREATE_SCHEMA = 'physivault.questions.create.v1';
@@ -25,7 +26,7 @@ export interface QuestionCreateBatch {
 }
 
 const QUESTION_KEYS = ['type', 'question_text', 'choices', 'correctChoice', 'statements', 'cognitive_level', 'solution',
-  'short_answer', 'spec_line', 'programme_row', 'programme_match', 'learning_outcomes', 'image_svg', 'image_layout', 'image_width'];
+  'short_answer', 'spec_line', 'competency', 'programme_row', 'programme_match', 'learning_outcomes', 'image_svg', 'image_layout', 'image_width'];
 
 /** Lỗi của một câu (rỗng khi hợp lệ), viết để giáo viên đọc. */
 function questionErrors(question: unknown, type: StudyQuestionType, chapterId: string): string[] {
@@ -41,16 +42,19 @@ function questionErrors(question: unknown, type: StudyQuestionType, chapterId: s
     if (!found || found.chapterId !== chapterId) return 'dòng YCCĐ không thuộc chương.';
     return found.level === need ? '' : 'mức của dòng YCCĐ khác mức của câu.';
   };
+  const badCode = (value: unknown) => value !== undefined && !readCompetency(value) ? 'mã năng lực không có trong tài liệu: ' + competencyLabel(String(value)) + '.' : '';
   if (type === 'dung_sai') {
+    if (question.competency !== undefined) errors.push('câu Đúng/Sai ghi mã năng lực ở từng ý.');
     const statements = question.statements;
     if (!Array.isArray(statements) || statements.length !== 4) errors.push('cần đủ 4 ý a, b, c, d.');
     else statements.forEach((item: unknown, index: number) => {
       const label = 'abcd'[index];
       if (!object(item) || item.label !== label || !text(item.claim, 3000) || typeof item.verdict !== 'boolean' || !level(item.cognitive_level)) {
         errors.push('ý ' + label + ' thiếu nội dung, đáp án Đúng/Sai hoặc mức độ.');
-      } else if (item.spec_line !== undefined) {
-        const problem = line(item.spec_line, item.cognitive_level);
-        if (problem) errors.push('ý ' + label + ': ' + problem);
+      } else {
+        for (const problem of [item.spec_line === undefined ? '' : line(item.spec_line, item.cognitive_level), badCode(item.competency)]) {
+          if (problem) errors.push('ý ' + label + ': ' + problem);
+        }
       }
     });
   } else {
@@ -59,6 +63,8 @@ function questionErrors(question: unknown, type: StudyQuestionType, chapterId: s
       const problem = line(question.spec_line, question.cognitive_level);
       if (problem) errors.push(problem);
     }
+    const problem = badCode(question.competency);
+    if (problem) errors.push(problem);
   }
   if (type === 'trac_nghiem') {
     if (!Array.isArray(question.choices) || question.choices.length !== 4 || !question.choices.every((choice: unknown) => text(choice, 3000))) {
@@ -111,7 +117,7 @@ function storedQuestion(question: Obj, number: number, sourceNote?: string): Obj
     steps: question.type === 'tu_luan' ? steps(solution) : [],
     statements: question.type === 'dung_sai' ? question.statements.map((item: Obj) => ({
       label: item.label, claim: item.claim, claim_latex: '', verdict: item.verdict, steps: steps(''), cognitive_level: item.cognitive_level,
-      ...(item.spec_line ? { spec_line: item.spec_line } : {}),
+      ...(item.spec_line ? { spec_line: item.spec_line } : {}), ...(item.competency ? { competency: item.competency } : {}),
     })) : [],
     choices: question.type === 'trac_nghiem' ? question.choices : [],
     correctChoice: question.type === 'trac_nghiem' ? question.correctChoice : '',
@@ -119,6 +125,7 @@ function storedQuestion(question: Obj, number: number, sourceNote?: string): Obj
   };
   if (question.type !== 'dung_sai') stored.cognitive_level = question.cognitive_level;
   if (question.spec_line) stored.spec_line = question.spec_line;
+  if (question.competency) stored.competency = question.competency;
   if (question.programme_row) { stored.programme_row = question.programme_row; stored.programme_match = question.programme_match; }
   if (question.learning_outcomes) stored.learning_outcomes = question.learning_outcomes;
   if (typeof question.image_width === 'number') stored.image_width = question.image_width;

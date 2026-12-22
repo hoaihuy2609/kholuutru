@@ -5,6 +5,7 @@ import { SolutionQuestionPrompt } from './SolutionRenderer';
 import { MATRIX_LEVELS, normalizeMatrixText } from '../src/utils/examMatrix';
 import type { MatrixAllocation } from '../src/utils/matrixPlan';
 import { buildMatrixExport, defaultMatrixExportSettings, MATRIX_EXPORT_FORMATS, type MatrixExportSelection, type MatrixExportSettings, type MatrixExportUnit } from '../src/utils/matrixExport';
+import { competencyLabel } from '../src/data/competencies';
 import { matrixExportHtml, matrixExportNumber } from '../src/utils/matrixExportPrint';
 
 
@@ -169,7 +170,8 @@ function ExamQuestion({ units, selection, edited, picked, onSet, onPick }: {
             : <p className="whitespace-pre-wrap text-sm">{selection?.item.qText}</p>}
         <div className="space-y-2 rounded-lg bg-stone-50 p-3">
             {units.map(unit => <OutcomeField key={unit.key} unit={unit} edited={edited.has(unit.key)} onSet={onSet}
-                label={trueFalse ? 'YCCĐ ý ' + unit.reference.slice(-1) + ' (' + MATRIX_LEVELS[unit.level] + ')' : 'YCCĐ của câu này'} />)}
+                label={(trueFalse ? 'YCCĐ ý ' + unit.reference.slice(-1) + ' (' + MATRIX_LEVELS[unit.level] + ')' : 'YCCĐ của câu này')
+                    + (unit.competency ? ' · Năng lực ' + competencyLabel(unit.competency) : '')} />)}
         </div>
     </article>;
 }
@@ -210,6 +212,9 @@ export default function MatrixExportDialog({ allocations, selections, scale = 10
     const missingSuffix = ': chưa xác định YCCĐ cụ thể.';
     const missingOutcomes = document.issues.filter(issue => issue.endsWith(missingSuffix)).map(issue => issue.slice(0, -missingSuffix.length));
     const otherIssues = document.issues.filter(issue => !issue.endsWith(missingSuffix));
+    // Chỉ nhắc khi đề đã dùng mã năng lực; không chặn và không đánh dấu bản nháp.
+    const untagged = document.units.filter(unit => !unit.competency);
+    const competencyGap = untagged.length > 0 && untagged.length < document.units.length;
     /** Suggested YCCĐ for a true-false statement: the question's only YCCĐ, or the one sharing most words with the statement. */
     function suggestOutcome(unit: MatrixExportUnit) {
         const selection = bySlot.get(unit.slotId);
@@ -285,7 +290,7 @@ export default function MatrixExportDialog({ allocations, selections, scale = 10
             onClose={() => setOpen(false)} closeLabel="Đóng xuất ma trận và đặc tả"
             actions={<button type="button" className={primary} disabled={printing || document.invalidSettings}
                 onClick={() => void print()}><Printer className="size-4" aria-hidden="true" />{printing ? 'Đang mở trang in…' : 'In / Lưu PDF'}</button>}>
-            {(error || document.issues.length > 0) && <div className="shrink-0 space-y-2 border-b border-stone-200 bg-white px-3 py-2 text-sm sm:px-4">
+            {(error || document.issues.length > 0 || competencyGap) && <div className="shrink-0 space-y-2 border-b border-stone-200 bg-white px-3 py-2 text-sm sm:px-4">
                 {error && <p role="alert" className="rounded-lg bg-red-50 p-2 text-red-800">{error}</p>}
                 {document.issues.length > 0 && <details className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-amber-950">
                     <summary className="cursor-pointer font-semibold">Vẫn in được ngay. Có {missingOutcomes.length ? otherIssues.length + 1 : otherIssues.length} mục nên rà lại trước khi nộp</summary>
@@ -299,6 +304,8 @@ export default function MatrixExportDialog({ allocations, selections, scale = 10
                         {otherIssues.map(issue => <li key={issue}>{issue}</li>)}
                     </ul>
                 </details>}
+                {competencyGap && <p className="rounded-lg border border-stone-200 bg-stone-50 px-3 py-1.5 text-stone-700">
+                    {untagged.length} câu/ý chưa gắn mã năng lực: {untagged.map(unit => unit.fullReference).join(', ')}.</p>}
             </div>}
             <div className={'grid min-h-0 flex-1 gap-3 p-3 sm:p-4 ' + (view === 'settings' ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]' : 'lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]')}>
                 <section className={'min-h-0 flex-col gap-2 ' + (view === 'exam' ? 'hidden lg:flex' : 'flex')} aria-label="Ma trận và bản đặc tả">

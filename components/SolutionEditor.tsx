@@ -9,6 +9,7 @@ import { useUIStore } from "../src/stores/useUIStore";
 import { SolutionStep as Step, SolutionStatement as Statement, StudyLesson, StudyQuestionGroup, StudyQuestionType } from '../types';
 import { isStudyQuestionGroup, isStudyQuestionType, STUDY_QUESTION_GROUPS, STUDY_QUESTION_TYPES, supportsStudyGroups } from '../src/utils/studyLibrary';
 import { COGNITIVE_LEVELS, readCognitiveLevel } from '../src/utils/cognitiveLevels';
+import { readQuestionTags, readUnitTags, savedQuestionTags, type QuestionTags } from '../src/utils/questionTags';
 import { classifyImportedQuestion, matchingStudyImportLessons } from '../src/utils/studyJsonImport';
 import type { saveStudyQuestionImport } from '../src/services/blogService';
 import type { BlogImageUpload } from '../src/utils/blogImageUploads';
@@ -111,6 +112,8 @@ interface Question {
   imageLayout?: 'auto' | 'right' | 'bottom'; // Bố cục ảnh
   imageWidth?: number;
   pdfSource?: PdfQuestionSource;
+  /** Dòng YCCĐ, năng lực và nguồn gắn qua JSON: không sửa ở đây nhưng phải giữ khi lưu lại câu. */
+  tags?: QuestionTags;
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -204,6 +207,7 @@ const normalizeQuestion = (q: any, fallbackLevel = 0): Question => {
         if (v === true || v === 'true' || v === 'Đúng' || v === 'dung' || v === 'D') verdictVal = true;
         else if (v === false || v === 'false' || v === 'Sai' || v === 'sai' || v === 'S') verdictVal = false;
         return {
+          ...readUnitTags(st),
           cognitive_level: st.cognitive_level === undefined
             ? readCognitiveLevel(q.cognitive_level ?? fallbackLevel) : readCognitiveLevel(st.cognitive_level),
           label: lbl,
@@ -240,6 +244,7 @@ const normalizeQuestion = (q: any, fallbackLevel = 0): Question => {
     imageLayout: q.image_layout || q.imageLayout || 'auto',
     imageWidth: normalizeQuestionImageWidth(q.image_width ?? q.imageWidth),
     pdfSource: q.pdf_source,
+    tags: readQuestionTags(q),
   };
 };
 
@@ -254,6 +259,7 @@ function serializeQuestion(q: Question, questionNo: string) {
     ...(q.type !== 'dung_sai' ? { cognitive_level: q.cognitiveLevel } : {}),
     ...(outcomes.length ? { learning_outcomes: outcomes } : {}),
     ...(q.matrixTopic ? { matrix_topic: q.matrixTopic } : {}),
+    ...savedQuestionTags(q.tags, q.type),
     ...(supportsStudyGroups(q.type) && q.groups.length ? { question_groups: q.groups } : {}),
     solution:       q.solution || '',
     ...(q.questionImages?.length ? { question_images: q.questionImages.map(({ file, ...image }) => image) } : {}),

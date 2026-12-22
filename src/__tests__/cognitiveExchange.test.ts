@@ -99,6 +99,42 @@ describe('per-question cognitive levels', () => {
     expect(previewCognitiveResult(blogs, manifest, wrong, []).errors[0]).toContain('statement_lines');
   });
 
+  it('stores competency codes per statement or question without touching levels, lines or content, and undoes them', () => {
+    const blogs = [fixture()];
+    const { manifest } = makeOutcomeExport(blogs, [], chapter, 'exp');
+    const file = (updates: unknown[]) => parseCognitiveResult(JSON.stringify({ schema: 'physivault.cognitive.update.v1',
+      export_id: 'exp', chapter_id: chapter, updates }));
+    const tagged = previewCognitiveResult(blogs, manifest, file([{ question_id: 'post:0', statement_levels: [1, 2, 2, 3],
+      statement_lines: ['g10-ch3-23-B1', null, null, null] }]), []);
+    const before = patchQuestionCorrections(blogs, chapter, tagged.changes);
+    const result = file([{ question_id: 'post:0', statement_competencies: ['1.1', '1.4', null, '3.1'] }]);
+    const preview = previewCognitiveResult(before, manifest, result, []);
+    expect(preview.errors).toEqual([]);
+    const after = patchQuestionCorrections(before, chapter, preview.changes);
+    const statements = readOutcomeQuestions(after[0]).questions[0].statements;
+    expect(statements.map((s: any) => s.competency)).toEqual(['1.1', '1.4', undefined, '3.1']);
+    expect(statements.map(({ competency: _code, ...rest }: any) => rest)).toEqual(readOutcomeQuestions(before[0]).questions[0].statements);
+    expect(readOutcomeQuestions(after[0]).questions[1]).toEqual(readOutcomeQuestions(before[0]).questions[1]);
+    expect(previewCognitiveResult(after, manifest, result, [])).toMatchObject({ errors: [], changes: [], unchanged: 1 });
+    expect(JSON.parse(patchQuestionCorrections(after, chapter, preview.changes, true)[0].content)).toEqual(JSON.parse(before[0].content));
+    expect(previewCognitiveResult(blogs, manifest, file([{ question_id: 'post:1', competency: '1.1' }]), []).errors[0]).toContain('statement_competencies');
+
+    const single = fixture();
+    const doc = JSON.parse(single.content);
+    doc.data.questions = [{ ...q, type: 'trac_nghiem', statements: [], choices: ['1', '2', '3', '4'], correctChoice: 'A', cognitive_level: 2 }];
+    single.content = JSON.stringify(doc);
+    const own = makeOutcomeExport([single], [], chapter, 'exp').manifest;
+    const one = previewCognitiveResult([single], own, file([{ question_id: 'post:0', competency: '2.4' }]), []);
+    expect(one.errors).toEqual([]);
+    const patched = patchQuestionCorrections([single], chapter, one.changes);
+    expect(readOutcomeQuestions(patched[0]).questions[0]).toMatchObject({ competency: '2.4', cognitive_level: 2, correctChoice: 'A' });
+    expect(previewCognitiveResult([single], own, file([{ question_id: 'post:0', statement_competencies: ['1.1', null, null, null] }]), []).errors[0]).toContain('competency');
+    for (const update of [{ competency: '4.1' }, { competency: '[1.1]' }, { statement_competencies: ['1.1', '1.1', '1.1'] },
+      { statement_competencies: ['1.1', '1.1', '1.1', '9.9'] }, { competency: '1.1', statement_competencies: ['1.1', '1.1', '1.1', '1.1'] }]) {
+      expect(() => file([{ question_id: 'post:0', ...update }])).toThrow('mã năng lực');
+    }
+  });
+
   it('rejects unknown lesson lines and lines of the wrong shape', () => {
     const packet = (update: Record<string, unknown>) => JSON.stringify({ schema: 'physivault.cognitive.update.v1',
       export_id: 'exp', chapter_id: chapter, updates: [{ question_id: 'post:0', ...update }] });

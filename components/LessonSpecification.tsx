@@ -2,6 +2,7 @@ import { useId, useMemo, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import type { SelectedQuestionItem } from '../src/services/examLatexService';
 import { PHYSICS_10_CURRICULUM_SOURCE } from '../src/data/physics10Curriculum';
+import { competency, competencyLabel } from '../src/data/competencies';
 import { LESSON_LINES, type LessonLine } from '../src/data/lessonLines';
 import { COGNITIVE_LEVELS } from '../src/utils/cognitiveLevels';
 import { statementCountsLabel, trueFalseCounts, type MatrixAllocation, type StatementCounts } from '../src/utils/matrixPlan';
@@ -177,13 +178,14 @@ function chosenUnits(units: readonly LessonUnit<MatrixCandidate>[] | undefined, 
     return (units ?? []).filter(unit => chosen.has(unit.candidate.item.id));
 }
 
-/** Dòng YCCĐ theo bài của câu (Đúng/Sai: của từng ý), đúng chữ sẽ in ra bản đặc tả. */
+/** Dòng YCCĐ theo bài và mã năng lực của câu (Đúng/Sai: của từng ý), đúng như sẽ in ra bản đặc tả. */
 function Requirements({ candidate }: { candidate: MatrixCandidate }) {
     return <ul className="space-y-1">
         {lessonUnits(candidate).map(unit => <li key={unit.index} className="leading-snug">
             {unit.label && <span className="font-semibold">{unit.label}) {COGNITIVE_LEVELS[unit.level]}: </span>}
             {unit.line ? unit.line.text
                 : <span className="text-stone-500">chưa gắn dòng yêu cầu cần đạt</span>}
+            {unit.competency && <span className="ml-1 whitespace-nowrap font-semibold" title={competency(unit.competency)?.text}>{competencyLabel(unit.competency)}</span>}
         </li>)}
     </ul>;
 }
