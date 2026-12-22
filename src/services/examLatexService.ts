@@ -5,7 +5,7 @@ import katexStyles from 'katex/dist/katex.min.css?inline';
 import latinModernStyles from '../fonts/latin-modern/latin-modern.css?inline';
 import { normalizeQuestionImageWidth } from '../utils/questionImage';
 import type { QuestionTableData } from '../utils/questionTable';
-import { answerTableParts, examAnswerTableHtml } from '../utils/examShuffle';
+import { answerTableParts, examAnswerTableHtml, TRUE_FALSE_KEY_NOTE } from '../utils/examShuffle';
 import { markingRows, partLabel, partTable, pointText, writtenPoints } from '../utils/writtenQuestion';
 import { layoutStudySolutionImages, studyImageParts, studyImageSrc, studyQuestionIllustrations, type StudyImage } from '../utils/studyImages';
 
@@ -179,6 +179,8 @@ function getSolutionEntries(sections: { title: string; questions: SelectedQuesti
   })));
 }
 
+const MARKING_NOTE = 'Học sinh làm theo cách khác mà đúng vẫn được đủ điểm của ý đó.';
+
 // ── Xuất mã nguồn LaTeX (.tex) ──
 const TEX_MATH = /(\$\$[\s\S]+?\$\$|\$(?:\\.|[^$\\])+\$|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\])/g;
 const VIETNAMESE = 'À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂăĐđĨĩŨũƠơƯưẠ-ỹ';
@@ -212,8 +214,15 @@ function tikzParts(code: string) {
     if (used) { packages.push(...used[1].split(',').map(name => name.trim())); return false; }
     return row.trim() !== '';
   });
-  return { preamble, libraries, packages, body: /\\begin\{(tikzpicture|circuitikz)\}/.test(body) ? body.trim() : `\\begin{tikzpicture}\n${body.trim()}\n\\end{tikzpicture}` };
+  const size = head.match(/\\documentclass\[[^\]]*?\b(1[0-2])pt/)?.[1] ?? '10';
+  return { preamble, libraries, packages, size, body: /\\begin\{(tikzpicture|circuitikz)\}/.test(body) ? body.trim() : `\\begin{tikzpicture}\n${body.trim()}\n\\end{tikzpicture}` };
 }
+
+/** Hình vẽ theo cỡ chữ của file standalone (kho dùng 11pt); đặt lại đúng cỡ đó trong đề 12pt, không thì chữ trong hình to hơn khung vẽ sẵn. */
+const FIGURE_TEXT_SIZES: Record<string, { command: string; sizes: Record<string, string> }> = {
+  10: { command: '\\cochuhinhmuoi', sizes: { normalsize: '{10}{12}', small: '{9}{11}', footnotesize: '{8}{9.5}', scriptsize: '{7}{8}', large: '{12}{14}', Large: '{14.4}{18}' } },
+  11: { command: '\\cochuhinhmuoimot', sizes: { normalsize: '{10.95}{13.6}', small: '{10}{12}', footnotesize: '{9}{11}', scriptsize: '{8}{9.5}', large: '{12}{14}', Large: '{14.4}{18}' } },
+};
 
 /** Kí hiệu gõ (hay dán) thẳng trong chữ mà pdfLaTeX không tự hiểu; thiếu thì cả đề báo lỗi. */
 const TEX_UNICODE: Record<string, string> = {
@@ -266,13 +275,15 @@ export function generateExamLatex(questions: SelectedQuestionItem[], config: Exa
   while (shared && open(parts[0].preamble.slice(0, shared))) shared--;
   const packages = [...new Set(parts.flatMap(part => part.packages))].filter(name => !['iftex', 'amsmath', 'amssymb', 'tikz', 'inputenc', 'fontenc', 'xcolor', 'graphicx', 'lmodern'].includes(name));
   const libraries = [...new Set(['arrows.meta', ...parts.flatMap(part => part.libraries)])];
+  const figureSizes = [...new Set(parts.map(part => part.size))].flatMap(size => FIGURE_TEXT_SIZES[size] ?? []).map(({ command, sizes }) =>
+    `\\newcommand${command}{${Object.entries(sizes).map(([name, size]) => `\\renewcommand\\${name}{\\fontsize${size}\\selectfont}`).join('')}\\normalsize}\n`).join('');
 
   const figure = (image: StudyImage) => {
     const part = image.tikz ? figures.get(image.tikz) : undefined;
     if (!part) return '\\fbox{\\parbox{0.8\\linewidth}{\\centering\\itshape Chèn hình của câu này vào đây}}';
     const width = image.width === undefined ? 'max width=\\linewidth' : `width=${image.width / 100}\\linewidth`;
     const own = part.preamble.slice(shared);
-    return `{\\small${own.length ? '\n' + own.join('\n') : ''}\n\\begin{adjustbox}{${width}}\n${part.body}\n\\end{adjustbox}}`;
+    return `{${FIGURE_TEXT_SIZES[part.size]?.command ?? ''}${own.length ? '\n' + own.join('\n') : ''}\n\\begin{adjustbox}{${width}}\n${part.body}\n\\end{adjustbox}}`;
   };
   const centered = (image: StudyImage) => `\\par\\vspace{1.5mm}\n{\\centering\n${figure(image)}\\par}\n\\vspace{1.5mm}\n`;
   const mixed = (list: (string | StudyImage)[]) => list.map(part => typeof part === 'string' ? texLines(part) : centered(part)).join('');
@@ -318,7 +329,7 @@ export function generateExamLatex(questions: SelectedQuestionItem[], config: Exa
 \\usepackage{graphicx,adjustbox}
 \\usepackage{iftex,tikz}
 ${packages.map(name => `\\usepackage{${name}}\n`).join('')}\\usetikzlibrary{${libraries.join(',')}}
-${parts.length ? '% Nét vẽ dùng chung cho các hình\n' + parts[0].preamble.slice(0, shared).join('\n') + '\n' : ''}
+${parts.length ? '% Nét vẽ dùng chung cho các hình\n' + parts[0].preamble.slice(0, shared).join('\n') + '\n' : ''}${figureSizes && '% Cỡ chữ trong hình\n' + figureSizes}
 % Kí hiệu gõ thẳng trong chữ
 ${Object.entries(TEX_UNICODE).map(([char, value]) => `\\DeclareUnicodeCharacter{${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}}{${value && `\\ensuremath{${value}}`}}`).join('\n')}
 
@@ -327,10 +338,19 @@ ${Object.entries(TEX_UNICODE).map(([char, value]) => `\\DeclareUnicodeCharacter{
 \\pagestyle{empty}
 \\emergencystretch=2em
 \\frenchspacing
-% Mỗi câu hỏi nằm trọn trên một trang; câu dài hơn một trang thì được ngắt
+% Dòng cao quá cỡ (có phân số) chừa khe hở với dòng trên và dòng dưới
+\\normallineskip=3pt \\lineskip=\\normallineskip
+% Mỗi câu hỏi, mỗi lời giải nằm trọn trên một trang; dài hơn một trang thì được ngắt
 \\newsavebox{\\hopcau}
 \\newenvironment{cauhoi}{\\par\\setbox\\hopcau=\\vbox\\bgroup}{\\par\\egroup
   \\ifdim\\dimexpr\\ht\\hopcau+\\dp\\hopcau\\relax>0.95\\textheight \\unvbox\\hopcau \\else \\box\\hopcau \\fi\\par\\vspace{4mm}}
+% Bảng hướng dẫn chấm: #1 tên câu, #2 các dòng; nằm trọn một trang, dài hơn một trang mới ngắt
+\\newcommand\\cotbangcham{|c|p{0.8\\linewidth}|c|}
+\\newcommand\\bangcham[2]{\\par{\\renewcommand\\arraystretch{1.25}%
+  \\setbox\\hopcau=\\vbox{\\textbf{#1}\\par\\vspace{2mm}\\begin{tabular}{\\cotbangcham}#2\\end{tabular}\\par}%
+  \\ifdim\\dimexpr\\ht\\hopcau+\\dp\\hopcau\\relax>0.95\\textheight
+    \\textbf{#1}\\par\\nopagebreak\\LTleft=0pt \\LTpre=2mm \\LTpost=0pt \\begin{longtable}{\\cotbangcham}#2\\end{longtable}%
+  \\else\\box\\hopcau\\fi}\\par\\vspace{2mm}}
 
 \\begin{document}
 `;
@@ -381,7 +401,7 @@ ${Object.entries(TEX_UNICODE).map(([char, value]) => `\\DeclareUnicodeCharacter{
         out += row.map(at => at < answers.length ? `\\textbf{${first + at}}` : '').join(' & ') + ' \\\\\n\\hline\n';
         out += row.map(at => at < answers.length ? tex(answers[at] || '-') : '').join(' & ') + ' \\\\\n\\hline\n';
       }
-      out += '\\end{tabular}\\par\\vspace{4mm}\n\n';
+      out += '\\end{tabular}\\par' + (type === 'dung_sai' ? `\\vspace{1.5mm}\n{\\small\\itshape ${TRUE_FALSE_KEY_NOTE}}\\par` : '') + '\\vspace{4mm}\n\n';
     });
   }
 
@@ -390,6 +410,7 @@ ${Object.entries(TEX_UNICODE).map(([char, value]) => `\\DeclareUnicodeCharacter{
     let count = 1;
     for (const { type, title, list } of sections) {
       if (config.enableSectionTitles && sections.length > 1) out += `\n\\textbf{\\color{primaryColor} ${tex(title)}}\\par\\nopagebreak\\vspace{2mm}\n`;
+      if (type === 'written') out += `{\\small\\itshape ${MARKING_NOTE}}\\par\\nopagebreak\\vspace{2mm}\n`;
       list.forEach((question, index) => {
         const number = config.enableSectionTitles ? index + 1 : count++;
         const { body, sideImages } = layoutStudySolutionImages(question.solution ?? '', question.solutionImages ?? []);
@@ -397,8 +418,8 @@ ${Object.entries(TEX_UNICODE).map(([char, value]) => `\\DeclareUnicodeCharacter{
         const solution = sideImages.length ? beside(rich, sideImages) : rich;
         if (type === 'written') {
           const rows = markingRows(question.statements).map(row => (row.first && row.label ? `\\textbf{${row.label})}` : '') + ` & ${tex(row.text)}${/\\d?frac/.test(row.text) ? '\\rule[-4.2mm]{0pt}{10.4mm}' : ''} & ${pointText(row.points)} \\\\\n\\hline\n`).join('');
-          out += `\n\\textbf{${prefix} ${number} (${pointText(writtenPoints(question))} điểm). Hướng dẫn chấm}\\par\\nopagebreak\n{\\setlength{\\LTleft}{0pt}\\setlength{\\LTpre}{2mm}\\setlength{\\LTpost}{2mm}\\renewcommand{\\arraystretch}{1.25}\n`
-            + `\\begin{longtable}{|c|p{0.8\\linewidth}|c|}\n\\hline\n\\textbf{Ý} & \\textbf{Nội dung} & \\textbf{Điểm} \\\\\n\\hline\n${rows} & \\hfill\\textbf{Tổng} & \\textbf{${pointText(writtenPoints(question))}} \\\\\n\\hline\n\\end{longtable}}\n`
+          out += `\n\\bangcham{${prefix} ${number} (${pointText(writtenPoints(question))} điểm). Hướng dẫn chấm}{\\hline\n\\textbf{Ý} & \\textbf{Nội dung} & \\textbf{Điểm} \\\\\n\\hline\n${rows}`
+            + ` & \\hfill\\textbf{Tổng} & \\textbf{${pointText(writtenPoints(question))}} \\\\\n\\hline\n}\n`
             + (question.solution || question.solutionImages?.length ? solution : '') + '\\par\\vspace{3mm}\n';
           return;
         }
@@ -406,11 +427,11 @@ ${Object.entries(TEX_UNICODE).map(([char, value]) => `\\DeclareUnicodeCharacter{
         const verdicts = type === 'dung_sai' ? (question.statements ?? []).map(part => `\\textbf{${part.label})} ${part.verdict === true ? 'Đúng' : part.verdict === false ? 'Sai' : '?'}`).join('\\quad ') : '';
         const fallback = (steps ?? []).filter(step => step.title || step.text || step.formula).map(step =>
           (step.title ? `\\textbf{${tex(step.title)}:} ` : '') + tex(step.text || '') + (step.formula ? `\n\\[ ${mathTex(step.formula)} \\]` : '')).join('\\par\n');
-        out += `\n\\textbf{${prefix} ${number}:} ${texLines((question.qText || '').replace(/\[image[^\]]*\]/gi, ''))}\n${tableTex(question.questionTable)}`
+        out += `\n\\begin{cauhoi}\n\\textbf{${prefix} ${number}:} ${texLines((question.qText || '').replace(/\[image[^\]]*\]/gi, ''))}\n${tableTex(question.questionTable)}`
           + `\\par\\nopagebreak\\vspace{1mm}{\\centering\\textbf{\\color{blue}Lời giải:}\\par}\\nopagebreak\n`
           + (question.solution || !fallback ? solution : fallback + '\n')
           + (type === 'trac_nghiem' && question.correctChoice ? `\\par\\textbf{\\color{green!45!black}$\\Rightarrow$ Đáp án: ${tex(question.correctChoice)}}\n` : '')
-          + (verdicts && !question.solution ? `\\par ${verdicts}\n` : '') + '\\par\\vspace{4mm}\n';
+          + (verdicts && !question.solution ? `\\par ${verdicts}\n` : '') + '\\end{cauhoi}\n';
       });
     }
   }
@@ -586,7 +607,7 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
 
   let bodyHtml = config.enableBox ? `
     <!-- HEADER ĐỀ THI -->
-    <div style="display: flex; justify-content: space-between; border-bottom: 2px solid #222; padding-bottom: 12px; margin-bottom: 24px;">
+    <div style="display: flex; justify-content: space-between; border-bottom: 2px solid #222; padding: 3px 0 12px; margin-bottom: 24px;">
       <div style="text-align: center; width: 45%;">
         <div style="font-weight: bold; font-size: 11pt; text-transform: uppercase;">${escapeHtml(config.headerTitle)}</div>
         <div style="font-size: 10.5pt; font-weight: bold;">${escapeHtml(config.schoolName)}</div>
@@ -739,7 +760,7 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
     entries.forEach(({ question: q, number: qNum, sectionTitle }) => {
       if (sectionTitle) bodyHtml += `<h3 class="exam-part-heading" style="font-size: 11pt; color: ${primaryColor};">${escapeHtml(sectionTitle)}</h3>`;
       if (q.type === 'written') {
-        if (q === writtenList[0]) bodyHtml += '<p class="exam-part-heading" style="font-size: 10pt; font-style: italic; margin: 0 0 8px;">Học sinh làm theo cách khác mà đúng vẫn được đủ điểm của ý đó.</p>';
+        if (q === writtenList[0]) bodyHtml += '<p class="exam-part-heading" style="font-size: 10pt; font-style: italic; margin: 0 0 8px;">' + MARKING_NOTE + '</p>';
         bodyHtml += `
         <div data-question-id="${escapeHtml(q.id)}" style="margin-bottom: 18px; page-break-inside: avoid;">
           <div style="margin-bottom: 6px; font-weight: bold;">${escapeHtml(config.questionPrefix || 'Câu')} ${qNum} (${pointText(writtenPoints(q))} điểm). Hướng dẫn chấm</div>
@@ -812,10 +833,11 @@ export function examPrintDocument(body = '', title = 'Xem trước đề thi') {
     /* Dòng khít nên phân số cần một khe hở với chữ của dòng trên. */
     .katex .base:has(.mfrac, .delimsizing) > .strut { margin-top: .16em; }
     .exam-punctuation { color: #000; }
-    .exam-question { display: flow-root; margin-bottom: 16px; break-inside: avoid; }
+    .exam-question { display: flow-root; margin-bottom: 14px; break-inside: avoid; }
     .exam-question-text { white-space: pre-line; text-align: justify; text-justify: inter-word; }
-    /* Chừa chỗ cho dấu của chữ hoa (Ầ, Ắ): không có thì tiêu đề ở đầu trang in lem dấu lên cuối trang trước. */
-    .exam-part-heading { padding-top: 2px; break-inside: avoid; break-after: avoid; }
+    /* Chừa chỗ cho dấu của chữ hoa (Ể, Ẳ) cao hơn dòng: không có thì dòng ở đầu trang bị cắt mất dấu, hoặc in lem dấu lên cuối trang trước. */
+    .exam-part-heading, [data-question-id] { padding-top: .15em; }
+    .exam-part-heading { break-inside: avoid; break-after: avoid; }
     .exam-question-figure { display: block; max-width: 100%; max-height: 85mm; object-fit: contain; margin: 8px auto; }
     .exam-solution-with-image { display: grid; grid-template-columns: minmax(0, 1fr) 38%; gap: 12px; align-items: start; }
     .exam-statements > div + div { margin-top: 4px; }

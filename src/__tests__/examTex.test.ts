@@ -39,7 +39,7 @@ describe('LaTeX source of an exam', () => {
         expect(out.match(/\\tikzset\{luc/g)).toHaveLength(1);
         expect(out).toContain('\\usetikzlibrary{arrows.meta,calc}');
         expect(out).toContain('\\begin{adjustbox}{max width=\\linewidth}\n\\begin{tikzpicture}\\draw (0,0)--(1,1);');
-        expect(out).toContain('{\\small\n\\newcommand\\xe{x}\n\\begin{adjustbox}{width=0.6\\linewidth}');
+        expect(out).toContain('{\\cochuhinhmuoimot\n\\newcommand\\xe{x}\n\\begin{adjustbox}{width=0.6\\linewidth}');
         expect(out.indexOf('\\newcommand\\xe')).toBeGreaterThan(out.indexOf('\\begin{document}'));
     });
 
@@ -53,5 +53,25 @@ describe('LaTeX source of an exam', () => {
         expect(out).toContain('Chọn đáp án đúng.\n\\par\\vspace{1mm}\n\\parbox[t]{0.25\\linewidth}{\\textbf{A.} 1}');
         expect(out.indexOf('\\label{HetDe}')).toBeLessThan(out.indexOf('BẢNG ĐÁP ÁN'));
         expect(out).toContain('\\pageref{HetDe} trang');
+    });
+
+    it('sets the text of a figure in the size it was drawn for, not in the size of the exam', () => {
+        const out = generateExamLatex([question({ tikzCode: figure('\\node {a};') }), question({ id: 'b', tikzCode: '\\begin{tikzpicture}\\node {b};\\end{tikzpicture}' })], DEFAULT_EXAM_STYLE);
+        expect(out).toContain('\\newcommand\\cochuhinhmuoimot{\\renewcommand\\normalsize{\\fontsize{10.95}{13.6}\\selectfont}');
+        expect(out).toContain('\\newcommand\\cochuhinhmuoi{\\renewcommand\\normalsize{\\fontsize{10}{12}\\selectfont}');
+        expect(out).toMatch(/\{\\cochuhinhmuoimot\n(?:(?!cochuhinh)[\s\S])*\\node \{a\}/);
+        expect(out).toMatch(/\{\\cochuhinhmuoi\n(?:(?!cochuhinh)[\s\S])*\\node \{b\}/);
+        expect(tex({})).not.toContain('cochuhinh');
+    });
+
+    it('carries the notes for the marker and keeps a marking table on one page', () => {
+        const out = generateExamLatex([question({ type: 'dung_sai', statements: [{ label: 'a', claim: 'Đúng.', verdict: true }] }),
+            question({ id: 'w', type: 'written', statements: [{ label: 'a', claim: 'Tính.', marking: [{ text: 'Kết quả 50%.', points: 0.5 }] }] })],
+            { ...DEFAULT_EXAM_STYLE, exportAnswerTable: true, exportDetailedSolution: true });
+        expect(out).toContain('Đ (đúng) / S (sai) ghi lần lượt cho các ý a, b, c, d.');
+        expect(out.match(/Học sinh làm theo cách khác mà đúng vẫn được đủ điểm của ý đó\./g)).toHaveLength(1);
+        expect(out).toContain('\\bangcham{Câu 1 (0,5 điểm). Hướng dẫn chấm}{\\hline');
+        expect(out).toContain(' & Kết quả 50\\%. & 0,5 \\\\');
+        expect(out).toContain('\\else\\box\\hopcau\\fi}');
     });
 });
