@@ -4,6 +4,7 @@ import renderMathInElement from 'katex/contrib/auto-render';
 import katexStyles from 'katex/dist/katex.min.css?inline';
 import { normalizeQuestionImageWidth } from '../utils/questionImage';
 import type { QuestionTableData } from '../utils/questionTable';
+import { answerTableParts, examAnswerTableHtml } from '../utils/examShuffle';
 import { markingRows, partLabel, partTable, pointText, writtenPoints } from '../utils/writtenQuestion';
 import { layoutStudySolutionImages, studyImageParts, studyImageSrc, studyQuestionIllustrations, type StudyImage } from '../utils/studyImages';
 
@@ -388,7 +389,7 @@ export function generateExamLatex(questions: SelectedQuestionItem[], config: Exa
   }
 
   // 6. BẢNG ĐÁP ÁN (NẾU BẬT)
-  if (config.exportAnswerTable && (tracNghiemList.length > 0 || dungSaiList.length > 0)) {
+  if (config.exportAnswerTable && (tracNghiemList.length > 0 || dungSaiList.length > 0 || tuLuanList.length > 0)) {
     out += `
 \\newpage
 \\begin{center}
@@ -397,28 +398,18 @@ export function generateExamLatex(questions: SelectedQuestionItem[], config: Exa
 \\vspace{2mm}
 `;
 
-    if (tracNghiemList.length > 0) {
-      out += `\\noindent\\textbf{PHẦN I. TRẮC NGHIỆM NHIỀU PHƯƠNG ÁN}\\\\[2mm]\n`;
-      out += `\\noindent\\begin{tabular}{|c|c|c|c|c|c|c|c|c|c|}\n\\hline\n`;
-      
-      const rows = Math.ceil(tracNghiemList.length / 10);
-      for (let r = 0; r < rows; r++) {
-        const slice = tracNghiemList.slice(r * 10, (r + 1) * 10);
-        // Hàng số câu
-        const nums = slice.map((_, i) => `\\textbf{${r * 10 + i + 1}}`).join(' & ');
-        // Hàng đáp án
-        const answers = slice.map(q => `\\textbf{${q.correctChoice || '-'}}`).join(' & ');
-        
-        // Pad cho đủ 10 cột
-        const padCount = 10 - slice.length;
-        const padNums = padCount > 0 ? ' & ' + Array(padCount).fill('').join(' & ') : '';
-        const padAnswers = padCount > 0 ? ' & ' + Array(padCount).fill('').join(' & ') : '';
-
-        out += `${nums}${padNums} \\\\\n\\hline\n`;
-        out += `${answers}${padAnswers} \\\\\n\\hline\n`;
+    answerTableParts(questions, !config.enableSectionTitles).forEach(({ type, part, label, first, answers }) => {
+      const columns = type === 'trac_nghiem' ? 10 : 5;
+      out += `\\noindent\\textbf{PHẦN ${part}. ${label.toUpperCase()}}\\\\[2mm]\n`;
+      out += `\\noindent\\begin{tabular}{|${'c|'.repeat(columns)}}\n\\hline\n`;
+      for (let from = 0; from < answers.length; from += columns) {
+        const row = Array.from({ length: columns }, (_, index) => from + index);
+        // Số câu, rồi đáp án; ô thừa ở hàng cuối để trống
+        out += row.map(at => at < answers.length ? `\\textbf{${first + at}}` : '').join(' & ') + ' \\\\\n\\hline\n';
+        out += row.map(at => at < answers.length ? `\\textbf{${latexText((answers[at] || '-').replace(/−/g, '-'))}}` : '').join(' & ') + ' \\\\\n\\hline\n';
       }
-      out += `\\end{tabular}\n\\vspace{4mm}\n`;
-    }
+      out += `\\end{tabular}\n\\vspace{4mm}\n\n`;
+    });
   }
 
   // 7. LỜI GIẢI CHI TIẾT (NẾU BẬT)
@@ -761,20 +752,13 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
   }
 
   // BẢNG ĐÁP ÁN (NẾU BẬT)
-  if (config.exportAnswerTable && tracNghiemList.length > 0) {
+  if (config.exportAnswerTable && (tracNghiemList.length > 0 || dungSaiList.length > 0 || tuLuanList.length > 0)) {
     bodyHtml += `
       <div style="margin-top: 30px; page-break-before: always;">
         <div style="text-align: center; font-weight: bold; font-size: 12pt; color: ${primaryColor}; margin-bottom: 12px;">
           BẢNG ĐÁP ÁN THAM KHẢO (MÃ ĐỀ: ${escapeHtml(config.examCode)})
         </div>
-        <table style="width: 100%; border-collapse: collapse; text-align: center; font-size: 11pt;">
-          <tr style="background: #f5f5f5;">
-            ${tracNghiemList.map((_, i) => `<th style="border: 1px solid #333; padding: 6px;">${i + 1}</th>`).join('')}
-          </tr>
-          <tr>
-            ${tracNghiemList.map(q => `<td style="border: 1px solid #333; padding: 6px; font-weight: bold;">${escapeHtml(q.correctChoice || '-')}</td>`).join('')}
-          </tr>
-        </table>
+        ${examAnswerTableHtml(questions, { continuous: !config.enableSectionTitles })}
       </div>
     `;
   }
@@ -795,9 +779,9 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
       { title: writtenTitle, questions: writtenList },
     ], config.enableSectionTitles);
     entries.forEach(({ question: q, number: qNum, sectionTitle }) => {
-      if (sectionTitle) bodyHtml += `<h3 style="font-size: 11pt; color: ${primaryColor};">${escapeHtml(sectionTitle)}</h3>`;
+      if (sectionTitle) bodyHtml += `<h3 class="exam-part-heading" style="font-size: 11pt; color: ${primaryColor};">${escapeHtml(sectionTitle)}</h3>`;
       if (q.type === 'written') {
-        if (q === writtenList[0]) bodyHtml += '<p style="font-size: 10pt; font-style: italic; margin: 0 0 8px;">Học sinh làm theo cách khác mà đúng vẫn được đủ điểm của ý đó.</p>';
+        if (q === writtenList[0]) bodyHtml += '<p class="exam-part-heading" style="font-size: 10pt; font-style: italic; margin: 0 0 8px;">Học sinh làm theo cách khác mà đúng vẫn được đủ điểm của ý đó.</p>';
         bodyHtml += `
         <div data-question-id="${escapeHtml(q.id)}" style="margin-bottom: 18px; page-break-inside: avoid;">
           <div style="margin-bottom: 6px; font-weight: bold;">${escapeHtml(config.questionPrefix || 'Câu')} ${qNum} (${pointText(writtenPoints(q))} điểm). Hướng dẫn chấm</div>
@@ -873,7 +857,7 @@ export function examPrintDocument(body = '', title = 'Xem trước đề thi') {
     .exam-question-figure { display: block; max-width: 100%; max-height: 85mm; object-fit: contain; margin: 8px auto; }
     .exam-solution-with-image { display: grid; grid-template-columns: minmax(0, 1fr) 38%; gap: 12px; align-items: start; }
     .exam-statements > div + div { margin-top: 4px; }
-    .exam-marking { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 11pt; }
+    .exam-marking { width: calc(100% - 1px); table-layout: fixed; border-collapse: collapse; font-size: 11pt; }
     .exam-marking th, .exam-marking td { border: 1px solid #555; padding: 4px 7px; vertical-align: top; white-space: pre-line; overflow-wrap: anywhere; }
     .exam-marking th { background: #f5f5f5; }
     .exam-marking tr { break-inside: avoid; }

@@ -57,6 +57,12 @@ describe('new questions from JSON', () => {
         fails({ statements: [a, { ...b, label: 'c' }] }, 'ý b thiếu nội dung hoặc mức độ');
         fails({ statements: [a, { ...b, table: { headers: ['x'], rows: [['1', '2']] } }] }, 'ý b: bảng số liệu không hợp lệ');
         fails({ statements: [] }, 'cần từ 1 đến 4 ý');
+        fails({ tikz_code: 'vẽ một vật' }, 'mã TikZ không hợp lệ');
+        fails({ solution_images: [{ svg, tikz: 5 }] }, 'mã TikZ không hợp lệ');
+
+        const tikz_code = '\\begin{tikzpicture}\\draw (0,0)--(1,0);\\end{tikzpicture}';
+        const drawn = planQuestionCreate([], parseQuestionCreateFile(group({ ...written, tikz_code, solution_images: [{ svg, tikz: tikz_code }] })), []);
+        expect(readOutcomeQuestions(drawn.blogs[0]).questions[0]).toMatchObject({ tikz_code, image_svg: svg, solution_images: [{ svg, tikz: tikz_code }] });
         fails({ cognitive_level: 3 }, 'ở từng ý');
         fails({ programme_row: undefined, programme_match: undefined }, 'dòng chương trình');
     });

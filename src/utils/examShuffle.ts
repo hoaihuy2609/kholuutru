@@ -151,6 +151,35 @@ export function answerOf(question: SelectedQuestionItem) {
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, char =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
 
+/** Các phần có trong bảng đáp án của một đề, kèm số thứ tự câu đầu tiên của phần (`continuous`: đánh số liên tục qua các phần). */
+export function answerTableParts(questions: readonly SelectedQuestionItem[], continuous = false) {
+    let offset = 0;
+    return SHUFFLE_PARTS.filter(({ type }) => !isFixedPart(type)).flatMap(({ type, part, label }) => {
+        const answers = questions.filter(question => question.type === type).map(answerOf);
+        const first = (continuous ? offset : 0) + 1;
+        offset += answers.length;
+        return answers.length ? [{ type, part, label, first, answers }] : [];
+    });
+}
+
+/** Bảng đáp án của đề in một mã (HTML): Phần I, II và III; Phần IV chấm theo hướng dẫn chấm. */
+export function examAnswerTableHtml(questions: readonly SelectedQuestionItem[], { continuous = false } = {}) {
+    const cell = 'border: 1px solid #333; padding: 6px 3px; text-align: center;';
+    const parts = answerTableParts(questions, continuous);
+    return parts.map(({ type, part, label, first, answers }) => {
+        const perRow = type === 'trac_nghiem' ? 20 : 8;
+        const rows = Array.from({ length: Math.ceil(answers.length / perRow) }, (_, index) => index * perRow);
+        return `<div style="break-inside: avoid; margin-bottom: 14px;">
+            <div style="font-weight: bold; margin-bottom: 4px;">PHẦN ${part}. ${escapeHtml(label.toUpperCase())}</div>
+            ${rows.map(from => { const row = answers.slice(from, from + perRow); return `<table style="width: calc(100% - 1px); table-layout: fixed; border-collapse: collapse; font-size: 11pt; margin-bottom: 6px;">
+                <tr style="background: #f5f5f5;">${row.map((_, index) => `<th style="${cell}">${first + from + index}</th>`).join('')}</tr>
+                <tr>${row.map(answer => `<td style="${cell} font-weight: bold;">${escapeHtml(answer || '–')}</td>`).join('')}</tr>
+            </table>`; }).join('')}
+            ${type === 'dung_sai' ? '<div style="font-size: 9.5pt; font-style: italic;">Đ (đúng) / S (sai) ghi lần lượt cho các ý a, b, c, d.</div>' : ''}
+        </div>`;
+    }).join('');
+}
+
 /**
  * Bảng đáp án tất cả mã đề và bảng đối chiếu với đề gốc (HTML để in cuối file PDF).
  * `continuous`: đánh số câu liên tục qua các phần (khi tắt tiêu đề phần thi); mặc định mỗi phần đánh lại từ 1.
