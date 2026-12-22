@@ -106,10 +106,15 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
     const warnings = draft && document.issues.length
         ? `<aside class="draft-note"><strong>BẢN NHÁP - chưa chốt theo ma trận phân bổ.</strong><br>${document.issues.map(text).join('<br>')}</aside>` : '';
     const scope = settings.scope.trim() || [...new Set(topics.map(topic => topic.chapter))].join('; ');
-    const competencyNote = usedCodes.length ? `<div class="parts-note"><p>Mã trong ngoặc vuông dưới số câu/ý là thành tố năng lực vật lí (theo ${escape(COMPETENCY_SOURCE)}):</p>${([1, 2, 3] as const).map(group => {
+    // Chú giải mã năng lực: mỗi mã một dòng, chữ thẳng cột sau mã. Nhóm 1 cột trái, nhóm 2 và 3 cột phải cho đỡ tốn trang.
+    const codeGroup = (group: 1 | 2 | 3) => {
         const codes = usedCodes.filter(code => competency(code)!.group === group);
-        return codes.length ? `<p><strong>${group}. ${escape(COMPETENCY_GROUPS[group])}:</strong> ${codes.map(code => `${escape(competencyLabel(code))} ${escape(competency(code)!.text)}`).join('; ')}.</p>` : '';
-    }).join('')}</div>` : '';
+        return codes.length ? `<p><strong>${group}. ${escape(COMPETENCY_GROUPS[group])}</strong></p><dl>${codes.map(code =>
+            `<dt>${escape(competencyLabel(code))}</dt><dd>${escape(competency(code)!.text)}.</dd>`).join('')}</dl>` : '';
+    };
+    const codeColumns = [codeGroup(1), codeGroup(2) + codeGroup(3)].filter(Boolean);
+    const competencyNote = usedCodes.length ? `<div class="parts-note"><p>Mã trong ngoặc vuông dưới số câu/ý là thành tố năng lực vật lí (theo ${escape(COMPETENCY_SOURCE)}):</p>
+            <div class="codes${codeColumns.length > 1 ? ' two' : ''}">${codeColumns.map(column => `<div>${column}</div>`).join('')}</div></div>` : '';
     const body = `<header class="document-header">
             ${settings.school.trim() ? `<p class="school">${text(settings.school)}</p>` : ''}
             <h1>MA TRẬN VÀ BẢN ĐẶC TẢ<br>${text(settings.title)}</h1>
@@ -170,6 +175,9 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
         td.outcome { line-height: 1.3; text-align: justify; }
         .type-head { font-style: italic; font-weight: normal; }
         .parts-note { font-size: 9.5pt; margin-top: 2mm; break-inside: avoid; }
+        .codes.two { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8mm; }
+        .codes dl { display: grid; grid-template-columns: 8mm 1fr; row-gap: .3mm; margin: .3mm 0 1mm; }
+        .codes dd { margin: 0; text-align: justify; }
         .nl { white-space: nowrap; }
         .level-row td:nth-child(n+3) { background: #f7f5ee; }
         .level-row { break-after: avoid; }
