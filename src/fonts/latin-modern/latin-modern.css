@@ -1,5 +1,36 @@
-/* Latin Modern Roman 10 (GUST, bản 2.004) đổi sang woff2, giữ nguyên nét chữ. Giấy phép: GUST-FONT-LICENSE.txt. */
-@font-face { font-family: 'Latin Modern Roman'; font-weight: 400; font-style: normal; font-display: block; src: url('./lmroman10-regular.woff2') format('woff2'); }
-@font-face { font-family: 'Latin Modern Roman'; font-weight: 700; font-style: normal; font-display: block; src: url('./lmroman10-bold.woff2') format('woff2'); }
-@font-face { font-family: 'Latin Modern Roman'; font-weight: 400; font-style: italic; font-display: block; src: url('./lmroman10-italic.woff2') format('woff2'); }
+/* Đúng bộ phông Latin Modern (GUST) mà LaTeX/Overleaf dùng cho đề cỡ chữ 12, đổi sang woff2. Giấy phép: GUST-FONT-LICENSE.txt.
+   lmroman12-*, lmroman10-bolditalic: giữ nguyên bản gốc (bộ cỡ 12 không có kiểu đậm nghiêng).
+   lmroman8-latin: rút gọn từ lmroman8, dùng cho chỉ số. lm-math-*: gom kí hiệu từ lmmi12, lmmi8, lmsy10, lmex10 và
+   Latin Modern Math theo bảng mã của KaTeX; kí hiệu nào không có trong đây thì vẫn lấy phông KaTeX. */
+@font-face { font-family: 'Latin Modern Roman'; font-weight: 400; font-style: normal; font-display: block; src: url('./lmroman12-regular.woff2') format('woff2'); }
+@font-face { font-family: 'Latin Modern Roman'; font-weight: 700; font-style: normal; font-display: block; src: url('./lmroman12-bold.woff2') format('woff2'); }
+@font-face { font-family: 'Latin Modern Roman'; font-weight: 400; font-style: italic; font-display: block; src: url('./lmroman12-italic.woff2') format('woff2'); }
 @font-face { font-family: 'Latin Modern Roman'; font-weight: 700; font-style: italic; font-display: block; src: url('./lmroman10-bolditalic.woff2') format('woff2'); }
+@font-face { font-family: 'Latin Modern Roman 8'; font-weight: 400; font-style: normal; font-display: block; src: url('./lmroman8-latin.woff2') format('woff2'); }
+@font-face { font-family: 'Latin Modern Roman 8'; font-weight: 700; font-style: normal; font-display: block; src: url('./lmroman12-bold.woff2') format('woff2'); }
+@font-face { font-family: 'Latin Modern Roman 8'; font-weight: 400; font-style: italic; font-display: block; src: url('./lmroman12-italic.woff2') format('woff2'); }
+@font-face { font-family: 'LM Math Symbols'; font-display: block; src: url('./lm-math-symbols.woff2') format('woff2'); }
+/* Dấu cách cứng của bản OTF rộng gấp rưỡi dấu cách thường; LaTeX thì bằng nhau nên lấy dấu cách trong lm-math-symbols. */
+@font-face { font-family: 'Latin Modern Roman'; font-weight: 400; font-style: normal; font-display: block; src: url('./lm-math-symbols.woff2') format('woff2'); unicode-range: U+A0; }
+@font-face { font-family: 'LM Math Italic'; font-style: italic; font-display: block; src: url('./lm-math-italic12.woff2') format('woff2'); }
+@font-face { font-family: 'LM Math Italic 8'; font-style: italic; font-display: block; src: url('./lm-math-italic8.woff2') format('woff2'); }
+@font-face { font-family: 'LM Math Calligraphic'; font-display: block; src: url('./lm-math-calligraphic.woff2') format('woff2'); }
+@font-face { font-family: 'LM Math Size1'; font-display: block; src: url('./lm-math-size1.woff2') format('woff2'); }
+@font-face { font-family: 'LM Math Size2'; font-display: block; src: url('./lm-math-size2.woff2') format('woff2'); }
+@font-face { font-family: 'LM Math Size3'; font-display: block; src: url('./lm-math-size3.woff2') format('woff2'); }
+@font-face { font-family: 'LM Math Size4'; font-display: block; src: url('./lm-math-size4.woff2') format('woff2'); }
+
+/* Công thức cùng nét với chữ: phông của KaTeX dày hơn Latin Modern khoảng 25% nên số và đơn vị nhìn như bị tô đậm. */
+.exam-latin-modern .katex { font-family: 'LM Math Symbols', 'Latin Modern Roman', KaTeX_Main, serif; }
+/* Chữ trong chỉ số; :where để không đè lên các phông riêng (\mathbb, \mathsf…) mà KaTeX đã chọn. */
+:where(.exam-latin-modern .katex) .mtight { font-family: 'LM Math Symbols', 'Latin Modern Roman 8', KaTeX_Main, serif; }
+.exam-latin-modern .katex .textrm, .exam-latin-modern .katex .mainrm, .exam-latin-modern .katex .mathit,
+.exam-latin-modern .katex .mathbf { font-family: 'Latin Modern Roman', KaTeX_Main; }
+.exam-latin-modern .katex .mathnormal { font-family: 'LM Math Italic', KaTeX_Math; }
+.exam-latin-modern .katex .mathnormal.mtight { font-family: 'LM Math Italic 8', KaTeX_Math; }
+.exam-latin-modern .katex .mathcal { font-family: 'LM Math Calligraphic', KaTeX_Caligraphic; }
+.exam-latin-modern .katex .delimsizing.size1, .exam-latin-modern .katex .delimsizing.mult .delim-size1 > span,
+.exam-latin-modern .katex .op-symbol.small-op { font-family: 'LM Math Size1', KaTeX_Size1; }
+.exam-latin-modern .katex .delimsizing.size2, .exam-latin-modern .katex .op-symbol.large-op { font-family: 'LM Math Size2', KaTeX_Size2; }
+.exam-latin-modern .katex .delimsizing.size3 { font-family: 'LM Math Size3', KaTeX_Size3; }
+.exam-latin-modern .katex .delimsizing.size4, .exam-latin-modern .katex .delimsizing.mult .delim-size4 > span { font-family: 'LM Math Size4', KaTeX_Size4; }

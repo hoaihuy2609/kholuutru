@@ -105,8 +105,6 @@ export const DEFAULT_EXAM_STYLE: ExamStyleConfig = {
 export const SHORT_ANSWER_BOX_COUNT = 4;
 const SHORT_ANSWER_BOXES_HTML = '<div class="exam-answer-boxes">Đáp án: <span>'
   + '<i></i>'.repeat(SHORT_ANSWER_BOX_COUNT) + '</span></div>';
-const SHORT_ANSWER_BOXES_LATEX = '\\par\\vspace{1.5mm}\\noindent\\textbf{Đáp án:}\\ \\begin{tabular}{|' + 'p{5mm}|'.repeat(SHORT_ANSWER_BOX_COUNT)
-  + '}\\hline\\rule{0pt}{6mm}' + '&'.repeat(SHORT_ANSWER_BOX_COUNT - 1) + '\\\\\\hline\\end{tabular}\n';
 
 export interface SelectedQuestionItem {
   id: string;
@@ -181,310 +179,242 @@ function getSolutionEntries(sections: { title: string; questions: SelectedQuesti
   })));
 }
 
-/** Chữ thường được thoát ký tự đặc biệt của LaTeX, công thức trong $…$ giữ nguyên. */
-const latexText = (cell: string) => cell
-    .split(/(\$(?:\\.|[^$\\])+\$|\\\([\s\S]*?\\\))/g)
-    .map((part, index) => index % 2 ? part : part.replace(/[\\{}%&#_$^~\r\n]/g, char => {
-      switch (char) {
-        case '\\': return '\\textbackslash{}';
-        case '^': return '\\textasciicircum{}';
-        case '~': return '\\textasciitilde{}';
-        case '\r': return '';
-        case '\n': return ' ';
-        default: return '\\' + char;
-      }
-    })).join('');
+// ── Xuất mã nguồn LaTeX (.tex) ──
+const TEX_MATH = /(\$\$[\s\S]+?\$\$|\$(?:\\.|[^$\\])+\$|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\])/g;
+const VIETNAMESE = 'À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂăĐđĨĩŨũƠơƯưẠ-ỹ';
 
-function renderQuestionTableLatex(table?: QuestionTableData): string {
+/** Công thức giữ nguyên, trừ hai thứ làm pdfLaTeX mất chữ: chữ tiếng Việt (W_đ) phải nằm trong \text, dấu % phải có \ đứng trước. */
+const mathTex = (math: string) => math.replace(/’/g, "'").replace(/(\\[\s\S])|%/g, (_, escaped) => escaped ?? '\\%')
+  .replace(new RegExp(`\\\\mathrm\\{([^{}]*[${VIETNAMESE}][^{}]*)\\}`, 'g'), '\\text{$1}')
+  .split(/(\\(?:text|textbf|textit|mbox)\{[^{}]*\})/g)
+  .map((part, index) => index % 2 ? part : part.replace(new RegExp(`[${VIETNAMESE}]+`, 'g'), '{\\text{$&}}')).join('');
+
+/** Chữ thường được thoát kí tự đặc biệt của LaTeX, công thức giữ nguyên. `line`: thứ thay cho chỗ xuống dòng. */
+const tex = (value: string, line = ' ') => value.split(TEX_MATH)
+  .map((part, index) => index % 2 ? mathTex(part) : part.replace(/\r/g, '').replace(/[\\{}%&#_$^~]/g, char =>
+    char === '\\' ? '\\textbackslash{}' : char === '^' ? '\\textasciicircum{}' : char === '~' ? '\\textasciitilde{}' : '\\' + char)
+    .replace(/\s*\n\s*/g, line)).join('');
+/** Đoạn văn nhiều dòng: mỗi lần xuống dòng là một đoạn mới. */
+const texLines = (value: string) => tex(value.trim(), '\\par\n');
+
+/** Hình vẽ TikZ của kho là một file standalone: tách phần dùng chung lên đầu đề, phần riêng giữ trong nhóm của hình. */
+function tikzParts(code: string) {
+  const clean = code.replace(/\r/g, '').replace(/^%[^\n]*\n\\ifPDFTeX\\IfFileExists\{t5enc\.def\}\{\}\{%[\s\S]*?\n\}\\fi\n/m, '')
+    .replace(/\\ifPDFTeX\\IfFileExists\{t5enc\.def\}\{\}\{%[\s\S]*?\n\}\\fi\n/, '');
+  const [, head = '', body] = clean.match(/^([\s\S]*?)\\begin\{document\}([\s\S]*?)(?:\\end\{document\}[\s\S]*)?$/)
+    ?? clean.match(/^([\s\S]*?)(\\begin\{(?:tikzpicture|circuitikz)\}[\s\S]*)$/) ?? ['', '', clean];
+  const libraries: string[] = [], packages: string[] = [];
+  const preamble = head.split('\n').filter(row => {
+    if (/^\s*(\\documentclass|\\ifPDFTeX\\usepackage|\\IfFileExists\{lmodern)/.test(row)) return false;
+    const library = row.match(/^\s*\\usetikzlibrary\{([^}]*)\}\s*$/);
+    if (library) { libraries.push(...library[1].split(',').map(name => name.trim())); return false; }
+    const used = row.match(/^\s*\\usepackage(?:\[[^\]]*\])?\{([^}]*)\}\s*$/);
+    if (used) { packages.push(...used[1].split(',').map(name => name.trim())); return false; }
+    return row.trim() !== '';
+  });
+  return { preamble, libraries, packages, body: /\\begin\{(tikzpicture|circuitikz)\}/.test(body) ? body.trim() : `\\begin{tikzpicture}\n${body.trim()}\n\\end{tikzpicture}` };
+}
+
+/** Kí hiệu gõ (hay dán) thẳng trong chữ mà pdfLaTeX không tự hiểu; thiếu thì cả đề báo lỗi. */
+const TEX_UNICODE: Record<string, string> = {
+  '−': '-', '≈': '\\approx', '⇒': '\\Rightarrow', '⇔': '\\Leftrightarrow', '→': '\\rightarrow', '←': '\\leftarrow', '↔': '\\leftrightarrow', '↑': '\\uparrow', '↓': '\\downarrow',
+  '≤': '\\le', '≥': '\\ge', '≠': '\\ne', '≡': '\\equiv', '∼': '\\sim', '∝': '\\propto', '×': '\\times', '÷': '\\div', '·': '\\cdot', '⋅': '\\cdot', '∙': '\\cdot', '±': '\\pm',
+  '°': '{}^\\circ', '′': "{}'", '√': '\\surd', '∞': '\\infty', '∆': '\\Delta', '∑': '\\sum', '∫': '\\int', '⊥': '\\perp', '∥': '\\parallel', 'ℓ': '\\ell', 'µ': '\\mu', '\u2126': '\\Omega',
+  ...Object.fromEntries([...'αβγδεζηθικλμνξπρστυφχψω'].map((char, index) => [char, '\\' + ('alpha beta gamma delta varepsilon zeta eta theta iota kappa lambda '
+    + 'mu nu xi pi rho sigma tau upsilon varphi chi psi omega').split(' ')[index]])),
+  ...Object.fromEntries([...'ΓΔΘΛΞΠΣΦΨΩ'].map((char, index) => [char, '\\' + 'Gamma Delta Theta Lambda Xi Pi Sigma Phi Psi Omega'.split(' ')[index]])),
+  ...Object.fromEntries([...'⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻'].map((char, index) => [char, '{}^{' + '0123456789+-'[index] + '}'])),
+  ...Object.fromEntries([...'₀₁₂₃₄₅₆₇₈₉₊₋'].map((char, index) => [char, '{}_{' + '0123456789+-'[index] + '}'])),
+  '\u2009': '\\,', '\u202f': '\\,', '\u200b': '', '\u200c': '', '\u200d': '', '\ufeff': '',
+};
+
+const texTableColumns = (count: number) => count === 2 ? '|p{0.24\\linewidth}|p{0.66\\linewidth}|'
+  : '|p{\\dimexpr\\linewidth/' + count + '-2\\tabcolsep-2\\arrayrulewidth\\relax}|'
+    + ('p{\\dimexpr\\linewidth/' + count + '-2\\tabcolsep-\\arrayrulewidth\\relax}|').repeat(count - 1);
+
+function tableTex(table?: QuestionTableData) {
   if (!table) return '';
-  const header = table.headers.map(cell => '\\textbf{' + latexText(cell) + '}').join(' & ');
-  const rows = [header, ...table.rows.map(row => row.map(latexText).join(' & '))];
-  const columnCount = table.headers.length;
-  const columns = columnCount === 2 ? '|p{0.24\\linewidth}|p{0.66\\linewidth}|'
-    : '|p{\\dimexpr\\linewidth/' + columnCount + '-2\\tabcolsep-2\\arrayrulewidth\\relax}|'
-      + ('p{\\dimexpr\\linewidth/' + columnCount + '-2\\tabcolsep-\\arrayrulewidth\\relax}|').repeat(columnCount - 1);
-  return '\n\\par\\smallskip\\noindent\\begin{tabular}{' + columns + '}\n\\hline\n'
-    + rows.join(' \\\\\n\\hline\n') + ' \\\\\n\\hline\n\\end{tabular}\\par\\smallskip\n';
+  const rows = [table.headers.map(cell => '\\textbf{' + tex(cell) + '}').join(' & '), ...table.rows.map(row => row.map(cell => tex(cell)).join(' & '))];
+  return '\\par\\smallskip\n\\begin{tabular}{' + texTableColumns(table.headers.length) + '}\n\\hline\n' + rows.join(' \\\\\n\\hline\n') + ' \\\\\n\\hline\n\\end{tabular}\\par\\smallskip\n';
 }
 
-/** Bảng hướng dẫn chấm một câu tự luận: Ý, Nội dung, Điểm. */
-function renderMarkingLatex(question: SelectedQuestionItem): string {
-  const rows = markingRows(question.statements).map(row =>
-    (row.first && row.label ? '\\textbf{' + row.label + ')}' : '') + ' & ' + latexText(row.text) + ' & ' + pointText(row.points) + ' \\\\\n\\hline\n');
-  return '\\par\\smallskip\\noindent\\begin{longtable}{|c|p{0.78\\linewidth}|c|}\n\\hline\n\\textbf{Ý} & \\textbf{Nội dung} & \\textbf{Điểm} \\\\\n\\hline\n'
-    + rows.join('') + ' & \\textbf{Tổng} & \\textbf{' + pointText(writtenPoints(question)) + '} \\\\\n\\hline\n\\end{longtable}\n';
-}
+const SHORT_ANSWER_BOXES_LATEX = '\\par\\vspace{1.5mm}\n\\textbf{Đáp án:}\\ \\begin{tabular}{|' + 'p{5mm}|'.repeat(SHORT_ANSWER_BOX_COUNT)
+  + '}\\hline\\rule{0pt}{6mm}' + '&'.repeat(SHORT_ANSWER_BOX_COUNT - 1) + '\\\\\\hline\\end{tabular}\n';
 
-/** Sinh mã nguồn LaTeX hoàn chỉnh từ danh sách câu hỏi và cấu hình giao diện. */
+const hasFigure = (image: StudyImage) => !!(image.tikz || studyImageSrc(image));
+
+/** Mã LaTeX của đề, dán vào Overleaf là chạy bằng pdfLaTeX: hình nằm sẵn trong mã (TikZ), bố cục theo bản PDF của web. */
 export function generateExamLatex(questions: SelectedQuestionItem[], config: ExamStyleConfig): string {
-  const primaryColorHex = (config.isCustomColor ? config.customColor : config.themeColor).replace('#', '');
+  const color = (config.isCustomColor ? config.customColor : config.themeColor).replace('#', '');
+  const prefix = tex(config.questionPrefix || 'Câu');
+  const by = (type: SelectedQuestionItem['type']) => questions.filter(question => question.type === type);
+  const sections = [
+    { type: 'trac_nghiem', title: config.choice4Title || DEFAULT_EXAM_STYLE.choice4Title, note: config.choice4Note, list: by('trac_nghiem') },
+    { type: 'dung_sai', title: config.trueFalseTitle || DEFAULT_EXAM_STYLE.trueFalseTitle, note: config.trueFalseNote, list: by('dung_sai') },
+    { type: 'tu_luan', title: config.shortAnswerTitle || config.essayTitle || DEFAULT_EXAM_STYLE.shortAnswerTitle, note: config.shortAnswerNote || config.essayNote || DEFAULT_EXAM_STYLE.shortAnswerNote, list: by('tu_luan') },
+    { type: 'written', title: config.writtenTitle || DEFAULT_EXAM_STYLE.writtenTitle, note: config.writtenNote || DEFAULT_EXAM_STYLE.writtenNote, list: by('written') },
+  ].filter(section => section.list.length);
 
-  // Lọc câu theo từng phần
-  const tracNghiemList = questions.filter(q => q.type === 'trac_nghiem');
-  const dungSaiList = questions.filter(q => q.type === 'dung_sai');
-  const tuLuanList = questions.filter(q => q.type === 'tu_luan');
-  const writtenList = questions.filter(q => q.type === 'written');
+  // Các dòng khai báo có ở mọi hình đưa lên đầu file một lần.
+  const figures = new Map<string, ReturnType<typeof tikzParts>>();
+  for (const question of questions) for (const code of [question.tikzCode, ...[...(question.questionImages ?? []), ...(config.exportDetailedSolution ? question.solutionImages ?? [] : [])].map(image => image.tikz)])
+    if (code?.trim() && !figures.has(code)) figures.set(code, tikzParts(code));
+  const parts = [...figures.values()];
+  let shared = 0;
+  if (parts.length) while (parts[0].preamble[shared] !== undefined && parts.every(part => part.preamble[shared] === parts[0].preamble[shared])) shared++;
+  const open = (rows: string[]) => { const all = rows.join('\n').replace(/\\[{}]/g, ''); return all.split('{').length - all.split('}').length; };
+  while (shared && open(parts[0].preamble.slice(0, shared))) shared--;
+  const packages = [...new Set(parts.flatMap(part => part.packages))].filter(name => !['iftex', 'amsmath', 'amssymb', 'tikz', 'inputenc', 'fontenc', 'xcolor', 'graphicx', 'lmodern'].includes(name));
+  const libraries = [...new Set(['arrows.meta', ...parts.flatMap(part => part.libraries)])];
 
-  const shortAnswerTitle = config.shortAnswerTitle || config.essayTitle || DEFAULT_EXAM_STYLE.shortAnswerTitle;
-  const shortAnswerNote = config.shortAnswerNote || config.essayNote || DEFAULT_EXAM_STYLE.shortAnswerNote;
-  const writtenTitle = config.writtenTitle || DEFAULT_EXAM_STYLE.writtenTitle;
-  const writtenNote = config.writtenNote || DEFAULT_EXAM_STYLE.writtenNote;
-  let nextQuestionNumber = 1;
+  const figure = (image: StudyImage) => {
+    const part = image.tikz ? figures.get(image.tikz) : undefined;
+    if (!part) return '\\fbox{\\parbox{0.8\\linewidth}{\\centering\\itshape Chèn hình của câu này vào đây}}';
+    const width = image.width === undefined ? 'max width=\\linewidth' : `width=${image.width / 100}\\linewidth`;
+    const own = part.preamble.slice(shared);
+    return `{\\small${own.length ? '\n' + own.join('\n') : ''}\n\\begin{adjustbox}{${width}}\n${part.body}\n\\end{adjustbox}}`;
+  };
+  const centered = (image: StudyImage) => `\\par\\vspace{1.5mm}\n{\\centering\n${figure(image)}\\par}\n\\vspace{1.5mm}\n`;
+  const mixed = (list: (string | StudyImage)[]) => list.map(part => typeof part === 'string' ? texLines(part) : centered(part)).join('');
+  const beside = (left: string, images: StudyImage[]) => `\\begin{minipage}[t]{0.6\\linewidth}\\vspace{0pt}\n${left}\\end{minipage}\\hfill\n`
+    + `\\begin{minipage}[t]{0.37\\linewidth}\\vspace{0pt}\\centering\n${images.map(image => figure(image)).join('\\par\\vspace{2mm}\n')}\n\\end{minipage}\n`;
 
-  // 1. Header template
-  let out = `\\documentclass[12pt,a4paper]{article}
+  const questionTex = (question: SelectedQuestionItem, label: string, answers: (narrow: boolean) => string) => {
+    const { primary, extra } = studyQuestionIllustrations<StudyImage>(question.qText || '', { tikz: question.tikzCode || undefined, svg: question.imageSvg, url: question.imageUrl,
+      file_id: question.imageTelegramFileId, width: question.imageWidth, layout: question.imageLayout ?? 'auto' }, question.questionImages);
+    const inline = /\[image\]/i.test(question.qText || '');
+    const side = hasFigure(primary) && primary.layout !== 'bottom' && !inline && !question.questionTable;
+    const content = `\\textbf{${label}:} ` + mixed(studyImageParts(question.qText || '', inline && hasFigure(primary) ? [primary, ...extra] : extra)) + '\n'
+      + (question.qFormula ? `\\[ ${mathTex(question.qFormula)} \\]\n` : '') + tableTex(question.questionTable);
+    const body = side ? beside(content + answers(true), [primary]) : content + (hasFigure(primary) && !inline ? centered(primary) : '') + answers(false);
+    return `\n\\begin{cauhoi}\n${body}\\end{cauhoi}\n`;
+  };
+
+  const choicesTex = (question: SelectedQuestionItem) => (narrow: boolean) => {
+    const choices = Array.from({ length: 4 }, (_, index) => tex(question.choices?.[index] ?? ''));
+    const layout = narrow ? 1 : calculateChoiceLayout(question.choices ?? []);
+    const cell = (index: number, width: string) => `\\parbox[t]{${width}\\linewidth}{\\textbf{${'ABCD'[index]}.} ${choices[index]}}`;
+    if (layout === 1) return '\\par\\vspace{1mm}\n' + choices.map((choice, index) => `\\textbf{${'ABCD'[index]}.} ${choice}`).join('\\par\\vspace{1mm}\n') + '\n';
+    if (layout === 2) return `\\par\\vspace{1mm}\n${cell(0, '0.5')}${cell(1, '0.5')}\\par\\vspace{1.5mm}\n${cell(2, '0.5')}${cell(3, '0.5')}\n`;
+    return `\\par\\vspace{1mm}\n${[0, 1, 2, 3].map(index => cell(index, '0.25')).join('')}\n`;
+  };
+  const statementsTex = (question: SelectedQuestionItem) => () => (question.statements ?? []).length
+    ? '\\begin{enumerate}[label=\\textbf{\\alph*)}, leftmargin=20pt, itemsep=0.5mm, topsep=1mm]\n' + question.statements!.map(part => `  \\item ${tex(part.claim || '')}\n`).join('') + '\\end{enumerate}\n' : '';
+  const writtenTex = (question: SelectedQuestionItem) => () => (question.statements ?? []).map((part, index) => {
+    const label = partLabel(question.statements, index);
+    return `\\par\\vspace{1mm}\n${label ? `\\textbf{${label})} ` : ''}${tex(part.claim || '')}\n` + tableTex(partTable(part));
+  }).join('');
+
+  let out = `% Đề này chạy bằng pdfLaTeX (mặc định của Overleaf). Hình vẽ nằm sẵn trong mã, không cần tải ảnh kèm.
+\\documentclass[12pt,a4paper]{article}
 \\usepackage[utf8]{inputenc}
 \\usepackage[T5]{fontenc}
-\\usepackage{amsmath,amssymb}
-\\usepackage[a4paper,left=18mm,right=18mm,top=22mm,bottom=22mm]{geometry}
+\\usepackage{lmodern}
+\\usepackage{amsmath,amssymb,icomma}
+\\usepackage[a4paper,left=15mm,right=15mm,top=18mm,bottom=18mm]{geometry}
 \\usepackage{xcolor}
-\\usepackage{lastpage}
 \\usepackage{enumitem}
-\\usepackage{tikz}
-\\usepackage{graphicx}
 \\usepackage{longtable}
+\\usepackage{graphicx,adjustbox}
+\\usepackage{iftex,tikz}
+${packages.map(name => `\\usepackage{${name}}\n`).join('')}\\usetikzlibrary{${libraries.join(',')}}
+${parts.length ? '% Nét vẽ dùng chung cho các hình\n' + parts[0].preamble.slice(0, shared).join('\n') + '\n' : ''}
+% Kí hiệu gõ thẳng trong chữ
+${Object.entries(TEX_UNICODE).map(([char, value]) => `\\DeclareUnicodeCharacter{${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}}{${value && `\\ensuremath{${value}}`}}`).join('\n')}
 
-% Màu chủ đạo
-\\definecolor{primaryColor}{HTML}{${primaryColorHex}}
-
+\\definecolor{primaryColor}{HTML}{${color}}
+\\setlength{\\parindent}{0pt}
 \\pagestyle{empty}
+\\emergencystretch=2em
+\\frenchspacing
+% Mỗi câu hỏi nằm trọn trên một trang; câu dài hơn một trang thì được ngắt
+\\newsavebox{\\hopcau}
+\\newenvironment{cauhoi}{\\par\\setbox\\hopcau=\\vbox\\bgroup}{\\par\\egroup
+  \\ifdim\\dimexpr\\ht\\hopcau+\\dp\\hopcau\\relax>0.95\\textheight \\unvbox\\hopcau \\else \\box\\hopcau \\fi\\par\\vspace{4mm}}
 
 \\begin{document}
 `;
-
-  // 2. Khung tiêu đề đề thi (Box & Content)
-  if (config.enableBox) {
-    out += `
-% ── KHUNG TIÊU ĐỀ ĐỀ THI ──
-\\begin{center}
-\\noindent\\begin{tabular*}{\\textwidth}{@{\\extracolsep{\\fill}} p{0.48\\textwidth} p{0.48\\textwidth}}
-\\centering \\textbf{${config.headerTitle.toUpperCase()}} & \\centering \\textbf{${config.examName.toUpperCase()}} \\\\
-\\centering \\textbf{${config.schoolName}} & \\centering \\textbf{MÔN: ${config.subject.toUpperCase()}} \\\\
-\\centering \\textit{(Đề thi có \\pageref{LastPage} trang)} & \\centering \\textit{Thời gian làm bài: ${config.duration} phút} \\\\
-\\centering \\textbf{Mã đề thi: ${config.examCode}} & \\centering \\textit{(không kể thời gian phát đề)}
-\\end{tabular*}
-\\vspace{2mm}
-\\noindent\\rule{\\textwidth}{1pt}
-\\end{center}
-\\vspace{3mm}
+  if (config.enableBox) out += `
+% ── ĐẦU ĐỀ ──
+\\begin{minipage}[t]{0.47\\linewidth}\\centering
+\\textbf{${tex(config.headerTitle.toUpperCase())}}\\\\
+{\\small\\textbf{${tex(config.schoolName)}}}\\\\
+\\textit{(Đề thi có \\pageref{HetDe} trang)}\\\\
+\\textbf{Mã đề thi: ${tex(config.examCode)}}
+\\end{minipage}\\hfill
+\\begin{minipage}[t]{0.5\\linewidth}\\centering
+{\\large\\textbf{\\color{primaryColor}${tex(config.examName.toUpperCase())}}}\\\\
+\\textbf{MÔN: ${tex(config.subject.toUpperCase())}}\\\\
+\\textit{Thời gian làm bài: ${config.duration} phút}\\\\
+\\textit{(không kể thời gian phát đề)}
+\\end{minipage}
+\\par\\vspace{2mm}\\rule{\\linewidth}{1pt}\\par\\vspace{3mm}
 `;
-  }
 
-  // 3. PHẦN I: Trắc nghiệm 4 phương án
-  if (tracNghiemList.length > 0) {
-    if (config.enableSectionTitles) {
-      out += `
-\\vspace{2mm}
-\\noindent\\textbf{\\color{primaryColor} ${config.choice4Title}}\\\\
-\\textit{${formatExamSectionNote(config.choice4Note, tracNghiemList.length)}}
-\\vspace{3mm}
+  let next = 1;
+  for (const { type, title, note, list } of sections) {
+    if (config.enableSectionTitles) out += `
+% ── ${title.replace(/\s+/g, ' ')} ──
+\\begin{minipage}{\\linewidth}
+\\textbf{\\color{primaryColor} ${tex(title)}}\\\\
+{\\small\\itshape ${tex(formatExamSectionNote(note, list.length))}}
+\\end{minipage}\\par\\nopagebreak\\vspace{3mm}
 `;
-    }
-
-    tracNghiemList.forEach((q, index) => {
-      const qNum = config.enableSectionTitles ? index + 1 : nextQuestionNumber++;
-      const prefix = config.questionPrefix || 'Câu';
-      out += `\n\\noindent \\textbf{${prefix} ${qNum}:} ${q.qText || ''}\n`;
-      if (q.qFormula) {
-        out += `\\[ ${q.qFormula} \\]\n`;
-      }
-
-      out += renderQuestionTableLatex(q.questionTable);
-      const choices = q.choices || ['', '', '', ''];
-      const cA = choices[0] || '';
-      const cB = choices[1] || '';
-      const cC = choices[2] || '';
-      const cD = choices[3] || '';
-
-      const layout = calculateChoiceLayout(choices);
-
-      if (layout === 4) {
-        // 1 dòng 4 cột
-        out += `\\vspace{1mm}\n\\noindent\\makebox[0.24\\textwidth][l]{\\textbf{A.} ${cA}}\\makebox[0.24\\textwidth][l]{\\textbf{B.} ${cB}}\\makebox[0.24\\textwidth][l]{\\textbf{C.} ${cC}}\\makebox[0.24\\textwidth][l]{\\textbf{D.} ${cD}}\n\\vspace{2mm}\n`;
-      } else if (layout === 2) {
-        // 2 dòng, mỗi dòng 2 cột
-        out += `\\vspace{1mm}\n\\noindent\\makebox[0.48\\textwidth][l]{\\textbf{A.} ${cA}}\\makebox[0.48\\textwidth][l]{\\textbf{B.} ${cB}}\\\\[1.5mm]\n\\noindent\\makebox[0.48\\textwidth][l]{\\textbf{C.} ${cC}}\\makebox[0.48\\textwidth][l]{\\textbf{D.} ${cD}}\n\\vspace{2mm}\n`;
-      } else {
-        // 4 dòng, mỗi đáp án 1 dòng
-        out += `\\begin{enumerate}[label=\\textbf{\\Alph*.}, leftmargin=20pt, itemsep=1.5mm]\n  \\item ${cA}\n  \\item ${cB}\n  \\item ${cC}\n  \\item ${cD}\n\\end{enumerate}\n\\vspace{2mm}\n`;
-      }
+    list.forEach((question, index) => {
+      const number = config.enableSectionTitles ? index + 1 : next++;
+      const label = `${prefix} ${number}` + (type === 'written' ? ` (${pointText(writtenPoints(question))} điểm)` : '');
+      out += questionTex(question, label, type === 'trac_nghiem' ? choicesTex(question) : type === 'dung_sai' ? statementsTex(question)
+        : type === 'written' ? writtenTex(question) : () => config.shortAnswerBoxes ? SHORT_ANSWER_BOXES_LATEX : '');
     });
   }
+  // Nhãn đếm số trang nằm trong câu cuối, để không trôi sang trang sau.
+  const last = out.lastIndexOf('\\end{cauhoi}');
+  out = last < 0 ? out + '\n\\label{HetDe}\n' : out.slice(0, last) + '\\label{HetDe}' + out.slice(last);
 
-  // 4. PHẦN II: Trắc nghiệm Đúng / Sai
-  if (dungSaiList.length > 0) {
-    if (config.enableSectionTitles) {
-      out += `
-\\vspace{4mm}
-\\noindent\\textbf{\\color{primaryColor} ${config.trueFalseTitle}}\\\\
-\\textit{${formatExamSectionNote(config.trueFalseNote, dungSaiList.length)}}
-\\vspace{3mm}
-`;
-    }
-
-    dungSaiList.forEach((q, index) => {
-      const qNum = config.enableSectionTitles ? index + 1 : nextQuestionNumber++;
-      const prefix = config.questionPrefix || 'Câu';
-      out += `\n\\noindent \\textbf{${prefix} ${qNum}:} ${q.qText || ''}\n`;
-      if (q.qFormula) {
-        out += `\\[ ${q.qFormula} \\]\n`;
-      }
-
-      out += renderQuestionTableLatex(q.questionTable);
-      if (q.statements && q.statements.length > 0) {
-        out += `\\begin{enumerate}[label=\\textbf{\\alph*)}, leftmargin=20pt, itemsep=1.5mm]\n`;
-        q.statements.forEach((st) => {
-          out += `  \\item ${st.claim || ''}\n`;
-        });
-        out += `\\end{enumerate}\n\\vspace{2mm}\n`;
-      }
-    });
-  }
-
-  // 5. PHẦN III: Trả lời ngắn
-  if (tuLuanList.length > 0) {
-    if (config.enableSectionTitles) {
-      out += `
-\\vspace{4mm}
-\\noindent\\textbf{\\color{primaryColor} ${shortAnswerTitle}}\\\\
-\\textit{${formatExamSectionNote(shortAnswerNote, tuLuanList.length)}}
-\\vspace{3mm}
-`;
-    }
-
-    tuLuanList.forEach((q, index) => {
-      const qNum = config.enableSectionTitles ? index + 1 : nextQuestionNumber++;
-      const prefix = config.questionPrefix || 'Câu';
-      out += `\n\\noindent \\textbf{${prefix} ${qNum}:} ${q.qText || ''}\n`;
-      if (q.qFormula) {
-        out += `\\[ ${q.qFormula} \\]\n`;
-      }
-      out += renderQuestionTableLatex(q.questionTable);
-      if (config.shortAnswerBoxes) out += SHORT_ANSWER_BOXES_LATEX;
-      out += `\\vspace{3mm}\n`;
-    });
-  }
-
-  // 5b. PHẦN IV: Tự luận
-  if (writtenList.length > 0) {
-    if (config.enableSectionTitles) {
-      out += `
-\\vspace{4mm}
-\\noindent\\textbf{\\color{primaryColor} ${writtenTitle}}\\\\
-\\textit{${formatExamSectionNote(writtenNote, writtenList.length)}}
-\\vspace{3mm}
-`;
-    }
-
-    writtenList.forEach((q, index) => {
-      const qNum = config.enableSectionTitles ? index + 1 : nextQuestionNumber++;
-      out += `\n\\noindent \\textbf{${config.questionPrefix || 'Câu'} ${qNum} (${pointText(writtenPoints(q))} điểm):} ${latexText(q.qText || '')}\n`;
-      if (q.qFormula) out += `\\[ ${q.qFormula} \\]\n`;
-      out += renderQuestionTableLatex(q.questionTable);
-      (q.statements ?? []).forEach((part, at) => {
-        const label = partLabel(q.statements, at);
-        out += `\\par\\smallskip\\noindent ${label ? `\\textbf{${label})} ` : ''}${latexText(part.claim || '')}\n` + renderQuestionTableLatex(partTable(part));
-      });
-      out += `\\vspace{3mm}\n`;
-    });
-  }
-
-  // 6. BẢNG ĐÁP ÁN (NẾU BẬT)
-  if (config.exportAnswerTable && (tracNghiemList.length > 0 || dungSaiList.length > 0 || tuLuanList.length > 0)) {
-    out += `
-\\newpage
-\\begin{center}
-\\textbf{\\color{primaryColor}\\large BẢNG ĐÁP ÁN THAM KHẢO (MÃ ĐỀ: ${config.examCode})}
-\\end{center}
-\\vspace{2mm}
-`;
-
+  if (config.exportAnswerTable && sections.some(section => section.type !== 'written')) {
+    out += `\n\\newpage\n{\\centering\\textbf{\\color{primaryColor}\\large BẢNG ĐÁP ÁN THAM KHẢO (MÃ ĐỀ: ${tex(config.examCode)})}\\par}\n\\vspace{3mm}\n`;
     answerTableParts(questions, !config.enableSectionTitles).forEach(({ type, part, label, first, answers }) => {
-      const columns = type === 'trac_nghiem' ? 10 : 5;
-      out += `\\noindent\\textbf{PHẦN ${part}. ${label.toUpperCase()}}\\\\[2mm]\n`;
-      out += `\\noindent\\begin{tabular}{|${'c|'.repeat(columns)}}\n\\hline\n`;
+      const columns = Math.min(type === 'trac_nghiem' ? 10 : 5, answers.length);
+      out += `\\textbf{PHẦN ${part}. ${tex(label.toUpperCase())}}\\par\\vspace{2mm}\n\\begin{tabular}{|${'c|'.repeat(columns)}}\n\\hline\n`;
       for (let from = 0; from < answers.length; from += columns) {
         const row = Array.from({ length: columns }, (_, index) => from + index);
-        // Số câu, rồi đáp án; ô thừa ở hàng cuối để trống
         out += row.map(at => at < answers.length ? `\\textbf{${first + at}}` : '').join(' & ') + ' \\\\\n\\hline\n';
-        out += row.map(at => at < answers.length ? `\\textbf{${latexText((answers[at] || '-').replace(/−/g, '-'))}}` : '').join(' & ') + ' \\\\\n\\hline\n';
+        out += row.map(at => at < answers.length ? tex(answers[at] || '-') : '').join(' & ') + ' \\\\\n\\hline\n';
       }
-      out += `\\end{tabular}\n\\vspace{4mm}\n\n`;
+      out += '\\end{tabular}\\par\\vspace{4mm}\n\n';
     });
   }
 
-  // 7. LỜI GIẢI CHI TIẾT (NẾU BẬT)
-  if (config.exportDetailedSolution) {
-    out += `
-\\vspace{5mm}
-\\begin{center}
-\\noindent\\rule{\\textwidth}{1pt}\\\\[2mm]
-\\textbf{\\color{primaryColor}\\Large HƯỚNG DẪN GIẢI CHI TIẾT}
-\\end{center}
-\\vspace{3mm}
-`;
-
-    const entries = getSolutionEntries([
-      { title: config.choice4Title || DEFAULT_EXAM_STYLE.choice4Title, questions: tracNghiemList },
-      { title: config.trueFalseTitle || DEFAULT_EXAM_STYLE.trueFalseTitle, questions: dungSaiList },
-      { title: shortAnswerTitle, questions: tuLuanList },
-      { title: writtenTitle, questions: writtenList },
-    ], config.enableSectionTitles);
-    entries.forEach(({ question: q, number: qNum, sectionTitle }) => {
-      if (sectionTitle) out += `\n\\noindent\\textbf{\\color{primaryColor} ${sectionTitle}}\\par\n`;
-      const prefix = config.questionPrefix || 'Câu';
-      if (q.type === 'written') {
-        out += `\n\\noindent \\textbf{${prefix} ${qNum} (${pointText(writtenPoints(q))} điểm). Hướng dẫn chấm}\n` + renderMarkingLatex(q);
-        if (q.solution) out += `\\noindent ${latexText(q.solution)}\\\\[2mm]\n`;
-        return;
-      }
-      out += `\n\\noindent \\textbf{${prefix} ${qNum}:} ${q.qText || ''}\n`;
-      out += renderQuestionTableLatex(q.questionTable);
-      out += `\n\\begin{center}\\textbf{\\color{blue} Lời giải:}\\end{center}\n`;
-
-      if (q.solution) {
-        out += `\\noindent ${q.solution}\\\\[2mm]
-`;
-        if (q.type === 'trac_nghiem' && q.correctChoice) {
-          out += `\\noindent $\\Rightarrow$ \\textbf{Chọn đáp án ${q.correctChoice}.}\\\\[2mm]
-`;
+  if (config.exportDetailedSolution && sections.length) {
+    out += `\n\\newpage\n{\\centering\\textbf{\\color{primaryColor}\\Large HƯỚNG DẪN GIẢI CHI TIẾT}\\par}\n\\rule{\\linewidth}{0.6pt}\\par\\vspace{3mm}\n`;
+    let count = 1;
+    for (const { type, title, list } of sections) {
+      if (config.enableSectionTitles && sections.length > 1) out += `\n\\textbf{\\color{primaryColor} ${tex(title)}}\\par\\nopagebreak\\vspace{2mm}\n`;
+      list.forEach((question, index) => {
+        const number = config.enableSectionTitles ? index + 1 : count++;
+        const { body, sideImages } = layoutStudySolutionImages(question.solution ?? '', question.solutionImages ?? []);
+        const rich = mixed(body) + '\n';
+        const solution = sideImages.length ? beside(rich, sideImages) : rich;
+        if (type === 'written') {
+          const rows = markingRows(question.statements).map(row => (row.first && row.label ? `\\textbf{${row.label})}` : '') + ` & ${tex(row.text)}${/\\d?frac/.test(row.text) ? '\\rule[-4.2mm]{0pt}{10.4mm}' : ''} & ${pointText(row.points)} \\\\\n\\hline\n`).join('');
+          out += `\n\\textbf{${prefix} ${number} (${pointText(writtenPoints(question))} điểm). Hướng dẫn chấm}\\par\\nopagebreak\n{\\setlength{\\LTleft}{0pt}\\setlength{\\LTpre}{2mm}\\setlength{\\LTpost}{2mm}\\renewcommand{\\arraystretch}{1.25}\n`
+            + `\\begin{longtable}{|c|p{0.8\\linewidth}|c|}\n\\hline\n\\textbf{Ý} & \\textbf{Nội dung} & \\textbf{Điểm} \\\\\n\\hline\n${rows} & \\hfill\\textbf{Tổng} & \\textbf{${pointText(writtenPoints(question))}} \\\\\n\\hline\n\\end{longtable}}\n`
+            + (question.solution || question.solutionImages?.length ? solution : '') + '\\par\\vspace{3mm}\n';
+          return;
         }
-      } else if (q.type === 'trac_nghiem' && q.solutionSteps && q.solutionSteps.length > 0) {
-        out += `\\begin{itemize}[leftmargin=15pt, itemsep=1mm]\n`;
-        q.solutionSteps.forEach((s) => {
-          if (s.title || s.text || s.formula) {
-            out += `  \\item ${s.title ? `\\textbf{${s.title}:} ` : ''}${s.text || ''}`;
-            if (s.formula) out += `\n  \\[ ${s.formula} \\]`;
-            out += `\n`;
-          }
-        });
-        out += `\\end{itemize}\n`;
-        if (q.correctChoice) {
-          out += `\\noindent $\\Rightarrow$ \\textbf{Chọn đáp án ${q.correctChoice}.}\\\\[2mm]\n`;
-        }
-      } else if (q.type === 'dung_sai' && q.statements) {
-        out += `\\begin{itemize}[leftmargin=15pt, itemsep=1.5mm]\n`;
-        q.statements.forEach((st) => {
-          const vStr = st.verdict === true ? '\\textbf{\\color{green!60!black}ĐÚNG}' : st.verdict === false ? '\\textbf{\\color{red!70!black}SAI}' : '';
-          out += `  \\item Ý \\textbf{${st.label})}: ${st.claim || ''} $\\rightarrow$ ${vStr}\n`;
-        });
-        out += `\\end{itemize}\\\\[2mm]\n`;
-      } else if (q.type === 'tu_luan' && q.steps && q.steps.length > 0) {
-        out += `\\begin{itemize}[leftmargin=15pt, itemsep=1mm]\n`;
-        q.steps.forEach((s) => {
-          if (s.title || s.text || s.formula) {
-            out += `  \\item ${s.title ? `\\textbf{${s.title}:} ` : ''}${s.text || ''}`;
-            if (s.formula) out += `\n  \\[ ${s.formula} \\]`;
-            out += `\n`;
-          }
-        });
-        out += `\\end{itemize}\\\\[2mm]\n`;
-      }
-    });
+        const steps = type === 'trac_nghiem' ? question.solutionSteps : question.steps;
+        const verdicts = type === 'dung_sai' ? (question.statements ?? []).map(part => `\\textbf{${part.label})} ${part.verdict === true ? 'Đúng' : part.verdict === false ? 'Sai' : '?'}`).join('\\quad ') : '';
+        const fallback = (steps ?? []).filter(step => step.title || step.text || step.formula).map(step =>
+          (step.title ? `\\textbf{${tex(step.title)}:} ` : '') + tex(step.text || '') + (step.formula ? `\n\\[ ${mathTex(step.formula)} \\]` : '')).join('\\par\n');
+        out += `\n\\textbf{${prefix} ${number}:} ${texLines((question.qText || '').replace(/\[image[^\]]*\]/gi, ''))}\n${tableTex(question.questionTable)}`
+          + `\\par\\nopagebreak\\vspace{1mm}{\\centering\\textbf{\\color{blue}Lời giải:}\\par}\\nopagebreak\n`
+          + (question.solution || !fallback ? solution : fallback + '\n')
+          + (type === 'trac_nghiem' && question.correctChoice ? `\\par\\textbf{\\color{green!45!black}$\\Rightarrow$ Đáp án: ${tex(question.correctChoice)}}\n` : '')
+          + (verdicts && !question.solution ? `\\par ${verdicts}\n` : '') + '\\par\\vspace{4mm}\n';
+      });
+    }
   }
-
-  out += `\n\\end{document}\n`;
-  return out;
+  return out + '\n\\end{document}\n';
 }
 
 /**
@@ -571,6 +501,26 @@ export function examFontFamily(mathFont: string) {
   return mathFont === 'Times New Roman' ? "'Times New Roman', serif"
     : mathFont === 'Computer Modern' ? "'KaTeX_Main', 'Computer Modern', serif"
     : "'Latin Modern Roman', 'Times New Roman', serif";
+}
+
+/** Trình duyệt được phép xuống dòng ngay sau công thức, làm dấu câu rớt xuống đầu dòng: đưa dấu câu liền sau, ngoặc mở liền trước vào chung khối với công thức. */
+function keepPunctuationWithFormulas(content: HTMLElement) {
+  for (const formula of content.querySelectorAll('.katex')) {
+    const bases = formula.querySelectorAll('.katex-html > .base');
+    if (!bases.length || formula.closest('.katex-display')) continue;
+    const move = (text: Node | null | undefined, pattern: RegExp, place: (mark: HTMLElement) => void) => {
+      const found = text?.nodeType === Node.TEXT_NODE && text.nodeValue!.match(pattern)?.[0];
+      if (!found) return;
+      const mark = content.ownerDocument.createElement('span');
+      mark.className = 'exam-punctuation';
+      mark.style.fontFamily = content.style.fontFamily;
+      mark.textContent = found;
+      text.nodeValue = text.nodeValue!.replace(pattern, '');
+      place(mark);
+    };
+    move(formula.parentNode?.nextSibling, /^[.,;:!?)\]”’"…]+/, mark => bases[bases.length - 1].append(mark));
+    move(formula.parentNode?.previousSibling, /[(\[“‘"]+$/, mark => bases[0].prepend(mark));
+  }
 }
 
 export function renderExamPrintBody(questions: SelectedQuestionItem[], config: ExamStyleConfig) {
@@ -804,7 +754,7 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
           <div style="text-align: center; color: #0000ff; font-weight: bold; margin: 6px 0 8px 0;">Lời giải:</div>
           <div style="padding-left: 12px; font-size: 11pt; text-align: justify; text-justify: inter-word;">
             ${q.solution ? `
-              <div style="margin-bottom: 6px; white-space: pre-wrap; line-height: 1.45;">${renderStudySolutionText(q.solution, q.solutionImages)}</div>
+              <div style="margin-bottom: 6px; white-space: pre-wrap;">${renderStudySolutionText(q.solution, q.solutionImages)}</div>
             ` : (q.solutionSteps || q.steps || []).map(s => `
               <div style="margin-bottom: 6px;">
                 ${s.title ? `<b>${escapeHtml(s.title)}:</b> ` : ''}${escapeHtml(s.text || '')}
@@ -827,6 +777,7 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
   template.innerHTML = watermark;
   const content = template.content.ownerDocument.createElement('main');
   content.style.fontFamily = examFontFamily(config.mathFont);
+  if (content.style.fontFamily.includes('Latin Modern')) content.className = 'exam-latin-modern';
   content.style.setProperty('--math-color', config.mathColor);
   content.innerHTML = bodyHtml;
   renderMathInElement(content, {
@@ -838,6 +789,7 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
     ],
     throwOnError: false,
   });
+  keepPunctuationWithFormulas(content);
   template.content.append(content);
   return template.innerHTML;
 }
@@ -853,12 +805,15 @@ export function examPrintDocument(body = '', title = 'Xem trước đề thi') {
     ${latinModernStyles}
     @page { size: A4; margin: 18mm 15mm 18mm 15mm; }
     * { box-sizing: border-box; }
-    body { margin: 0; color: #1a1a1a; font: 12pt/1.4 serif; }
+    body { margin: 0; color: #000; font: 12pt/1.21 serif; }
     b, strong { font-weight: 600; }
     .katex { font-size: 1em; color: var(--math-color); }
     .katex-display { margin: 6px 0; }
+    /* Dòng khít nên phân số cần một khe hở với chữ của dòng trên. */
+    .katex .base:has(.mfrac, .delimsizing) > .strut { margin-top: .16em; }
+    .exam-punctuation { color: #000; }
     .exam-question { display: flow-root; margin-bottom: 16px; break-inside: avoid; }
-    .exam-question-text { white-space: pre-line; text-align: justify; text-justify: inter-word; line-height: 1.45; color: #1a1a1a; }
+    .exam-question-text { white-space: pre-line; text-align: justify; text-justify: inter-word; }
     /* Chừa chỗ cho dấu của chữ hoa (Ầ, Ắ): không có thì tiêu đề ở đầu trang in lem dấu lên cuối trang trước. */
     .exam-part-heading { padding-top: 2px; break-inside: avoid; break-after: avoid; }
     .exam-question-figure { display: block; max-width: 100%; max-height: 85mm; object-fit: contain; margin: 8px auto; }
