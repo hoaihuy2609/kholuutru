@@ -858,7 +858,7 @@ const BlogList: React.FC<BlogListProps> = ({
             setRecentMatrixQuestion({ slotId: matrixDraft.slotId, candidateId: questionKey(saved.id, 0) });
             setMatrixDraft(current => current === matrixDraft ? undefined : current);
         })}
-        <ExamStyleModal isOpen={!!matrixQuestions} onClose={() => setMatrixQuestions(undefined)} questions={matrixQuestions ?? []} />
+        <ExamStyleModal isOpen={!!matrixQuestions} onClose={() => setMatrixQuestions(undefined)} questions={matrixQuestions ?? []} fromMatrix />
     </>;
 
     return (

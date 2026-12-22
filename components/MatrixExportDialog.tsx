@@ -6,6 +6,7 @@ import { MATRIX_LEVELS, normalizeMatrixText } from '../src/utils/examMatrix';
 import type { MatrixAllocation } from '../src/utils/matrixPlan';
 import { buildMatrixExport, defaultMatrixExportSettings, MATRIX_EXPORT_FORMATS, type MatrixExportSelection, type MatrixExportSettings, type MatrixExportUnit } from '../src/utils/matrixExport';
 import { competencyLabel } from '../src/data/competencies';
+import { loadMatrixExport, MATRIX_EXPORT_STORAGE_KEY } from '../src/utils/examHeader';
 import { matrixExportHtml, matrixExportNumber } from '../src/utils/matrixExportPrint';
 
 
@@ -13,17 +14,8 @@ const field = 'block w-full rounded-lg border border-stone-300 bg-white px-3 py-
 const button = 'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-stone-100 disabled:opacity-50';
 const primary = 'inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg border border-amber-800 bg-amber-800 px-3 py-2 text-sm font-semibold text-white hover:bg-amber-900 disabled:opacity-50';
 const width = 297 * 96 / 25.4 + 18;
-/** Phần giáo viên gõ sửa (YCCĐ, thông tin bài kiểm tra) lưu tạm trên máy này, không ghi vào kho. */
-const STORAGE_KEY = 'pv_matrix_export_v1';
 
 type Pick = { id: string; from: 'spec' | 'exam' };
-
-function loadSaved(): { settings?: Partial<MatrixExportSettings>; outcomes?: Record<string, string> } {
-    try {
-        const value = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}');
-        return value && typeof value === 'object' ? value : {};
-    } catch { return {}; }
-}
 
 const bodyOf = (html: string) => new DOMParser().parseFromString(html, 'text/html').body.innerHTML;
 
@@ -184,14 +176,14 @@ export default function MatrixExportDialog({ allocations, selections, scale = 10
 }) {
     const [open, setOpen] = useState(false);
     const [view, setView] = useState<'spec' | 'exam' | 'settings'>('spec');
-    const [settings, setSettings] = useState<MatrixExportSettings>(() => ({ ...defaultMatrixExportSettings(), ...loadSaved().settings }));
-    const [outcomes, setOutcomes] = useState<Record<string, string>>(() => loadSaved().outcomes ?? {});
+    const [settings, setSettings] = useState<MatrixExportSettings>(() => ({ ...defaultMatrixExportSettings(), ...loadMatrixExport().settings }));
+    const [outcomes, setOutcomes] = useState<Record<string, string>>(() => loadMatrixExport().outcomes ?? {});
     const [pick, setPick] = useState<Pick>();
     const [error, setError] = useState('');
     const [printing, setPrinting] = useState(false);
     const examList = useRef<HTMLDivElement>(null);
     useEffect(() => {
-        try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ settings, outcomes })); } catch { /* bộ nhớ trình duyệt bị chặn: vẫn dùng được, chỉ không lưu */ }
+        try { localStorage.setItem(MATRIX_EXPORT_STORAGE_KEY, JSON.stringify({ settings, outcomes })); } catch { /* bộ nhớ trình duyệt bị chặn: vẫn dùng được, chỉ không lưu */ }
     }, [settings, outcomes]);
     const document = useMemo(() => buildMatrixExport(allocations, selections, { ...settings, periods: {}, targetScore: scale }, outcomes),
         [allocations, selections, settings, scale, outcomes]);
@@ -329,6 +321,7 @@ export default function MatrixExportDialog({ allocations, selections, scale = 10
                             <label className="text-sm font-semibold">Thời gian làm bài (phút)<input className={field + ' mt-1'} type="number" min={1} step={1} value={Number.isNaN(settings.duration) ? '' : settings.duration} onChange={event => set('duration', event.target.valueAsNumber)} /></label>
                             <label className="text-sm font-semibold sm:col-span-2">Thời điểm kiểm tra (tùy chọn)<input className={field + ' mt-1'} placeholder="Ví dụ: Giữa học kì II, năm học 2026–2027" value={settings.assessmentTime} onChange={event => set('assessmentTime', event.target.value)} /></label>
                             <label className="text-sm font-semibold sm:col-span-2">Phạm vi kiến thức<textarea className={field + ' mt-1'} rows={2} placeholder="Để trống để lấy tên các chương đã chọn" value={settings.scope} onChange={event => set('scope', event.target.value)} /></label>
+                            <p className="text-sm text-stone-600 sm:col-span-2">Tên bài, trường, mã đề và thời gian ở đây tự điền sang đề khi bấm “Biên soạn đề”.</p>
                         </div>
                         <p className="rounded-lg bg-stone-50 p-3 text-sm text-stone-700">Điểm mỗi câu và thang điểm lấy theo ma trận đề. Muốn đổi điểm, chỉnh ở bảng ma trận phía trên. Tổng hiện tại: <strong className="tabular-nums">{matrixExportNumber(document.totalScore)} / {matrixExportNumber(document.settings.targetScore)} điểm</strong>.</p>
                         <p className="text-xs leading-relaxed text-stone-600">Mã câu theo thứ tự đề đã chọn, đánh số lại trong từng phần I, II, III. Khi xuất đề, giữ chế độ tiêu đề từng phần để mã câu khớp bản đặc tả. Nếu đổi thứ tự hoặc đổi câu, cần rà và xuất lại.</p>

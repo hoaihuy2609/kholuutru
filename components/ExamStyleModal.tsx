@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { examVariantsSheetHtml, MAX_EXAM_VARIANTS, SHUFFLE_PARTS, shuffleExam, type ShufflePartType } from '../src/utils/examShuffle';
 import { applyExamImageWidths, examImageKey, examImageWidth, type ExamImageWidths } from '../src/utils/examImageSizes';
+import { examHeaderDifferences, examHeaderFromMatrix, examHeaderLabels, loadMatrixExport, type ExamHeader } from '../src/utils/examHeader';
 import { MAX_QUESTION_IMAGE_WIDTH, MIN_QUESTION_IMAGE_WIDTH } from '../src/utils/questionImage';
 import {
   ExamStyleConfig, DEFAULT_EXAM_STYLE, SelectedQuestionItem,
@@ -16,6 +17,8 @@ interface ExamStyleModalProps {
   isOpen: boolean;
   onClose: () => void;
   questions: SelectedQuestionItem[];
+  /** Đề soạn từ ma trận: tên trường, mã đề, tên đề và thời gian lấy theo thông tin bài kiểm tra của ma trận. */
+  fromMatrix?: boolean;
 }
 
 const previewFrameWidth = 210 * 96 / 25.4 + 18; // A4 plus room for the scrollbar.
@@ -120,8 +123,19 @@ export const ExamStyleModal: React.FC<ExamStyleModalProps> = ({
   isOpen,
   onClose,
   questions,
+  fromMatrix = false,
 }) => {
   const [config, setConfig] = useState<ExamStyleConfig>(DEFAULT_EXAM_STYLE);
+  /** Đầu đề của ma trận lần điền gần nhất; mở lại mà ma trận không đổi thì giữ chỗ đã sửa trong đề. */
+  const [matrixHeader, setMatrixHeader] = useState<ExamHeader>({});
+  useEffect(() => {
+    if (!isOpen || !fromMatrix) return;
+    const header = examHeaderFromMatrix(loadMatrixExport().settings);
+    if (JSON.stringify(header) === JSON.stringify(matrixHeader)) return;
+    setMatrixHeader(header);
+    setConfig(previous => ({ ...previous, ...header }));
+  }, [isOpen, fromMatrix]);
+  const headerDifferences = examHeaderDifferences(matrixHeader, config);
   const [mobilePane, setMobilePane] = useState<'settings' | 'preview'>('settings');
   const [sectionTitlesExpanded, setSectionTitlesExpanded] = useState(false);
   /** Cỡ hình chỉnh cho đề này (không lưu vào kho) và hình đang chỉnh. */
@@ -165,7 +179,7 @@ export const ExamStyleModal: React.FC<ExamStyleModalProps> = ({
 
   const handleResetDefault = () => {
     if (window.confirm('Khôi phục toàn bộ cấu hình và cỡ hình về mặc định?')) {
-      setConfig(DEFAULT_EXAM_STYLE);
+      setConfig({ ...DEFAULT_EXAM_STYLE, ...matrixHeader });
       setImageWidths({});
       setPicked(undefined);
     }
@@ -395,6 +409,13 @@ export const ExamStyleModal: React.FC<ExamStyleModalProps> = ({
 
             {config.enableBox && (
               <div className="space-y-3 pt-2">
+                {Object.keys(matrixHeader).length > 0 && (headerDifferences.length ? (
+                  <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-950">
+                    <span>Đang khác ma trận: <strong>{headerDifferences.join(', ')}</strong>.</span>
+                    <button type="button" onClick={() => setConfig(previous => ({ ...previous, ...matrixHeader }))}
+                      className="font-semibold underline underline-offset-2">Lấy lại theo ma trận</button>
+                  </div>
+                ) : <p className="text-xs text-stone-600">Đã lấy theo ma trận: {examHeaderLabels(matrixHeader).join(', ')}.</p>)}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <div className="md:col-span-2">
                     <label className="block text-xs font-semibold text-stone-600 mb-1">Tiêu đề cấp trên</label>
