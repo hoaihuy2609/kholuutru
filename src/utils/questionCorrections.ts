@@ -1,9 +1,11 @@
 import type { BlogPost } from '../../types';
 import { outcomeQuestionFingerprint, readOutcomeQuestions, sameOutcome,
   type OutcomeExport, type OutcomeSource, type OutcomeValue } from './outcomeExchange';
+import { figurePatch, validFigureEdits, type FigureEdit } from './questionFigures';
 
 type StatementEdit = { index: number; claim?: string; verdict?: boolean };
-type Fields = { question_text?: string; solution?: string; choices?: string[]; correctChoice?: string; statements?: StatementEdit[] };
+type Fields = { question_text?: string; solution?: string; choices?: string[]; correctChoice?: string; statements?: StatementEdit[];
+  figures?: FigureEdit[] };
 type StoredFields = Record<string, unknown>;
 export type QuestionCorrectionFile = {
   schema: 'physivault.questions.update.v1'; chapter_id: string; export_id: string;
@@ -15,7 +17,7 @@ export type QuestionCorrection = {
 };
 export type QuestionCorrectionPreview = { changes: QuestionCorrection[]; errors: string[] };
 
-const allowedFields = ['question_text', 'solution', 'choices', 'correctChoice', 'statements'];
+const allowedFields = ['question_text', 'solution', 'choices', 'correctChoice', 'statements', 'figures'];
 const isObject = (value: unknown): value is StoredFields => !!value && typeof value === 'object' && !Array.isArray(value);
 const hasOnly = (value: StoredFields, keys: string[]) => Object.keys(value).every(key => keys.includes(key));
 const validText = (value: unknown) => typeof value === 'string' && !!value.trim() && value.length <= 30000;
@@ -53,7 +55,8 @@ export function parseQuestionCorrections(text: string): QuestionCorrectionFile {
       || ('solution' in patch && !validText(patch.solution))
       || ('correctChoice' in patch && !answer(patch.correctChoice))
       || ('choices' in patch && (!Array.isArray(patch.choices) || patch.choices.length !== 4 || !patch.choices.every(validText)))
-      || ('statements' in patch && !validStatements(patch.statements))) {
+      || ('statements' in patch && !validStatements(patch.statements))
+      || ('figures' in patch && !validFigureEdits(patch.figures))) {
       throw new Error(`Mã ${entry.question_id} có trường sửa không hợp lệ.`);
     }
   }
@@ -91,8 +94,8 @@ function checkMedia(before: unknown, after: string) {
 }
 
 function buildFields(question: StoredFields, input: Fields): FieldChange[] {
-  const { statements, ...rest } = input;
-  const patch: StoredFields = { ...rest };
+  const { statements, figures, ...rest } = input;
+  const patch: StoredFields = { ...rest, ...(figures && figurePatch(question, figures)) };
   if (input.choices || input.correctChoice) {
     const current = question.choices;
     if (question.type !== 'trac_nghiem' || !Array.isArray(current) || current.length !== 4
@@ -161,10 +164,9 @@ export function previewQuestionCorrections(blogs: BlogPost[], manifest: OutcomeE
       if (!fields.length) continue;
       const next = { ...question };
       writeFields(next, fields);
-      const rootFields = array && source.index === 0 ? fields.filter(field => {
-        const root = valueAt(document.data, field.key);
-        return root.present && sameOutcome(root, field.before);
-      }) : [];
+      // Gốc của bài giữ bản sao câu đầu: trường cả hai cùng chưa có cũng phải ghi vào bản sao.
+      const sameAtRoot = array && source.index === 0 ? fields.filter(field => sameOutcome(valueAt(document.data, field.key), field.before)) : [];
+      const rootFields = sameAtRoot.some(field => field.before.present) ? sameAtRoot : [];
       changes.push({ source, fields, rootFields,
         afterFingerprint: outcomeQuestionFingerprint(blog!, next, source.index, questions.length) });
     } catch (error) {

@@ -31,8 +31,8 @@ export interface QuestionCreateBatch {
 const QUESTION_KEYS = ['type', 'question_text', 'choices', 'correctChoice', 'statements', 'cognitive_level', 'solution',
   'short_answer', 'spec_line', 'competency', 'programme_row', 'programme_match', 'learning_outcomes', 'image_svg', 'tikz_code', 'image_layout', 'image_width',
   'question_table', 'solution_images', 'source_note'];
-const svg = (value: unknown) => typeof value === 'string' && /^<svg[\s>]/.test(value.trim()) && value.length <= 200000;
-const tikz = (value: unknown) => value === undefined || (text(value, 20000) && /\\begin\{tikzpicture\}/.test(value as string));
+export const validSvg = (value: unknown) => typeof value === 'string' && /^<svg[\s>]/.test(value.trim()) && value.length <= 200000;
+export const validTikz = (value: unknown) => value === undefined || (text(value, 20000) && /\\begin\{tikzpicture\}/.test(value as string));
 
 /** Lỗi của một câu (rỗng khi hợp lệ), viết để giáo viên đọc. */
 function questionErrors(question: unknown, type: StudyQuestionType, chapterId: string): string[] {
@@ -108,12 +108,12 @@ function questionErrors(question: unknown, type: StudyQuestionType, chapterId: s
   if (type === 'tu_luan' && !text(question.short_answer, 40)) errors.push('thiếu đáp số trả lời ngắn.');
   if (question.programme_row !== undefined && (programmeRow(question.programme_row)?.chapterId !== chapterId
     || !readProgrammeMatch(question.programme_match))) errors.push('YCCĐ chương trình không thuộc chương hoặc thiếu mức khớp.');
-  if (question.image_svg !== undefined && !svg(question.image_svg)) errors.push('hình vẽ phải là mã SVG.');
+  if (question.image_svg !== undefined && !validSvg(question.image_svg)) errors.push('hình vẽ phải là mã SVG.');
   if (question.solution_images !== undefined && !(Array.isArray(question.solution_images) && question.solution_images.length <= 4
-    && question.solution_images.every((image: unknown) => object(image) && svg(image.svg)))) errors.push('hình của lời giải phải là mã SVG.');
+    && question.solution_images.every((image: unknown) => object(image) && validSvg(image.svg)))) errors.push('hình của lời giải phải là mã SVG.');
   // Mã TikZ đi kèm để sửa hình ngay trên web; hình hiển thị vẫn là SVG.
-  if (!tikz(question.tikz_code) || (question.tikz_code !== undefined && question.image_svg === undefined)
-    || (Array.isArray(question.solution_images) && question.solution_images.some((image: unknown) => object(image) && !tikz(image.tikz)))) {
+  if (!validTikz(question.tikz_code) || (question.tikz_code !== undefined && question.image_svg === undefined)
+    || (Array.isArray(question.solution_images) && question.solution_images.some((image: unknown) => object(image) && !validTikz(image.tikz)))) {
     errors.push('mã TikZ không hợp lệ hoặc thiếu hình SVG đi kèm.');
   }
   if (question.question_table !== undefined && !normalizeQuestionTable(question.question_table)) errors.push('bảng trong đề bài không hợp lệ.');

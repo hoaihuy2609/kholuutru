@@ -35,11 +35,16 @@ async function freshLibrary() {
 }
 
 export async function exportChapterOutcomes(chapterId: string) {
+  return (await prepareChapterExport(chapterId)).prepared;
+}
+
+/** Bản xuất của chương cùng các bài đã dùng để lập nó; bản đối chiếu được lưu lại để nhập kết quả. */
+export async function prepareChapterExport(chapterId: string) {
   const library = await freshLibrary();
   const prepared = makeOutcomeExport(library.blogs, library.lessons, chapterId, crypto.randomUUID());
   if (!prepared.manifest.sources.length) throw new Error('Chương chưa có câu hỏi có cấu trúc để xuất.');
   await dbUpdate<OutcomeExport[]>(EXPORTS, (existing = []) => [...existing, prepared.manifest]);
-  return prepared;
+  return { blogs: library.blogs, prepared };
 }
 
 export async function getOutcomeHistory(chapterId: string): Promise<OutcomeBatch[]> {

@@ -1,7 +1,11 @@
 import { useEffect, useState } from 'react';
 import { applyChapterCorrections, getCorrectionHistory, reviewChapterCorrections,
   reviewCorrectionUndo, undoChapterCorrections } from '../src/services/outcomeExchangeService';
+import { exportChapterFigures } from '../src/services/figureExportService';
 import type { QuestionCorrection, QuestionCorrectionFile } from '../src/utils/questionCorrections';
+import { downloadJson } from '../src/utils/downloadJson';
+import { mainFigure } from '../src/utils/questionFigures';
+import { studyImageSrc, type StudyImage } from '../src/utils/studyImages';
 
 const limit = 10 * 1024 * 1024;
 const button = 'rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-stone-50 disabled:opacity-50';
@@ -10,8 +14,31 @@ type Review = { changes: QuestionCorrection[]; errors: string[]; input?: Questio
 type Statement = { label: string; claim: string; verdict: boolean };
 const describeStatement = (statement: Statement) => `${statement.claim}\nĐáp án: ${statement.verdict ? 'Đúng' : 'Sai'}`;
 
-export function displayChanges(change: QuestionCorrection, undo: boolean) {
-  return change.fields.flatMap(({ key, before, after }) => {
+type Shown = { label: string; a: string; b: string; image?: boolean };
+
+/** Hình trước và sau, dạng địa chỉ ảnh. Hình chính nằm ở nhiều trường nên ghép lại từ các trường đã đổi. */
+function figureChanges(change: QuestionCorrection, undo: boolean): Shown[] {
+  const sides = (['before', 'after'] as const).map(side => mainFigure(Object.fromEntries(change.fields.map(field => [field.key, field[side].value]))));
+  const pairs = [{ label: 'Hình của đề', images: sides }, ...([['question_images', 'Hình trong đề'], ['solution_images', 'Hình lời giải']] as const)
+    .flatMap(([key, label]) => {
+      const field = change.fields.find(item => item.key === key);
+      const before = (field?.before.value ?? []) as StudyImage[];
+      const after = (field?.after.value ?? []) as StudyImage[];
+      return after.map((image, index) => ({ label: `${label} ${index + 1}`, images: [before[index] ?? {}, image] }));
+    })];
+  return pairs.flatMap(({ label, images }) => {
+    const [a, b] = images.map(studyImageSrc);
+    return a === b ? [] : [{ label, a: undo ? b : a, b: undo ? a : b, image: true }];
+  });
+}
+
+export function ChangeValue({ value, image }: { value: string; image?: boolean }) {
+  return image && value ? <img src={value} alt="" loading="lazy" className="mt-2 max-h-72 max-w-full bg-white object-contain" />
+    : <p className="whitespace-pre-wrap break-words">{value || 'Chưa có'}</p>;
+}
+
+export function displayChanges(change: QuestionCorrection, undo: boolean): Shown[] {
+  const texts = change.fields.flatMap(({ key, before, after }) => {
     const a = undo ? after.value : before.value;
     const b = undo ? before.value : after.value;
     if (key === 'choices') return (a as string[]).flatMap((text, i) => {
@@ -25,6 +52,7 @@ export function displayChanges(change: QuestionCorrection, undo: boolean) {
     });
     return labels[key] ? [{ label: labels[key], a: String(a ?? ''), b: String(b ?? '') }] : [];
   });
+  return [...texts, ...figureChanges(change, undo)];
 }
 
 export default function ChapterQuestionCorrections({ chapterId, busy, run, onApplied }: {
@@ -36,6 +64,7 @@ export default function ChapterQuestionCorrections({ chapterId, busy, run, onApp
   const [review, setReview] = useState<Review>();
   const [history, setHistory] = useState<Awaited<ReturnType<typeof getCorrectionHistory>>>([]);
   const [confirmed, setConfirmed] = useState(false);
+  const [exported, setExported] = useState('');
   useEffect(() => {
     let active = true;
     void run(async () => {
@@ -63,8 +92,23 @@ export default function ChapterQuestionCorrections({ chapterId, busy, run, onApp
 
   return <div className="space-y-4">
     <section className="space-y-3 rounded-xl border bg-white p-4">
+      <h3 className="font-bold">Xuất đề kèm ảnh</h3>
+      <p className="text-sm text-stone-600">Một file gồm mọi câu của chương và ảnh của từng câu, dùng để vẽ lại hình. Hãy nhập bản vẽ lại trên chính trình duyệt này.</p>
+      <button type="button" className={button} disabled={busy} onClick={() => void run(async () => {
+        setExported('Đang đọc kho câu hỏi…');
+        try {
+          const { file, withFigures, total, failed } = await exportChapterFigures(chapterId, (done, all) => setExported(`Đang tải ảnh ${done}/${all}…`));
+          downloadJson(`de-kem-anh-${chapterId}-${file.export_id.slice(0, 8)}.json`, file);
+          setExported(`Đã tải file về máy: ${file.questions.length} câu, ${withFigures} câu có hình, ${total} hình.`
+            + (failed ? ` ${failed} hình không tải được, kiểm tra mạng rồi xuất lại.` : ''));
+        } catch (error) { setExported(''); throw error; }
+      })}>Xuất đề kèm ảnh</button>
+      {exported && <p role="status" className="text-sm font-semibold">{exported}</p>}
+    </section>
+
+    <section className="space-y-3 rounded-xl border bg-white p-4">
       <h3 className="font-bold">Nhập bản sửa nội dung câu</h3>
-      <p className="text-sm text-stone-600">Chọn file sửa của lượt xuất trên trình duyệt này để xem đề, phương án, đáp án và lời giải trước và sau.</p>
+      <p className="text-sm text-stone-600">Chọn file sửa của lượt xuất trên trình duyệt này để xem đề, phương án, đáp án, lời giải và hình trước và sau.</p>
       <input type="file" accept=".json,application/json" aria-label="Chọn file sửa nội dung" disabled={busy}
         className="block w-full text-sm" onChange={event => {
           const file = event.target.files?.[0];
@@ -107,13 +151,13 @@ export default function ChapterQuestionCorrections({ chapterId, busy, run, onApp
       {review.changes.map((change, index) => <details key={change.source.question_id} open={index === 0 || undefined}
         className="rounded-xl border bg-white p-4 text-sm">
         <summary className="cursor-pointer font-semibold">{change.source.lesson} · {change.source.label}</summary>
-        {displayChanges(change, !!review.batchId).map(({ label, a, b }) => <div key={label} className="mt-3 grid gap-2 sm:grid-cols-2">
+        {displayChanges(change, !!review.batchId).map(({ label, a, b, image }) => <div key={label} className="mt-3 grid gap-2 sm:grid-cols-2">
           <div className="min-w-0 rounded-lg bg-stone-50 p-3">
-            <p className="font-semibold">{label} · Hiện tại</p><p className="whitespace-pre-wrap break-words">{a || 'Chưa có'}</p>
+            <p className="font-semibold">{label} · Hiện tại</p><ChangeValue value={a} image={image} />
           </div>
           <div className="min-w-0 rounded-lg bg-emerald-50 p-3">
             <p className="font-semibold text-emerald-900">{label} · Sau khi {review.batchId ? 'hoàn tác' : 'sửa'}</p>
-            <p className="whitespace-pre-wrap break-words">{b || 'Chưa có'}</p>
+            <ChangeValue value={b} image={image} />
           </div>
         </div>)}
       </details>)}
