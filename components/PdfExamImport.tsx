@@ -226,7 +226,7 @@ export default function PdfExamImport({ fixedGrade, requiredType, onClose, onSav
                             {!hasAnswer(current) && <p className="text-sm text-amber-900">Chưa có đáp án đầy đủ. Có thể đối chiếu và nhập ngay hoặc bổ sung sau khi lưu nháp.</p>}
                             <label className="grid gap-1 text-sm font-semibold">Loại câu
                                 <select className={field} value={current.type} onChange={event => edit({ type: event.target.value as StudyQuestionType, answer: '', verdicts: labels.map(() => null) })}>
-                                    {STUDY_QUESTION_TYPES.map(type => <option key={type.value} value={type.value}>{type.label}</option>)}
+                                    {STUDY_QUESTION_TYPES.filter(type => type.value !== 'written').map(type => <option key={type.value} value={type.value}>{type.label}</option>)}
                                 </select>
                             </label>
                             {requiredType && current.type !== requiredType && <p className="text-sm text-amber-900">Câu này nằm ngoài loại đã chọn cho đợt nhập.</p>}

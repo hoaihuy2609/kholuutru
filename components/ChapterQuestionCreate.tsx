@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { applyQuestionCreate, getQuestionCreateHistory, reviewQuestionCreate, undoQuestionCreateBatch } from '../src/services/outcomeExchangeService';
-import { COGNITIVE_LEVELS } from '../src/utils/cognitiveLevels';
+import { COGNITIVE_LEVELS, hasParts } from '../src/utils/cognitiveLevels';
 import { STUDY_QUESTION_TYPES } from '../src/utils/studyLibrary';
 import { competencyLabel } from '../src/data/competencies';
 import { lessonLine } from '../src/data/lessonLines';
-import { SolutionQuestionPrompt } from './SolutionRenderer';
+import { partLabel, partPoints, pointText } from '../src/utils/writtenQuestion';
+import { MarkingGuide, SolutionQuestionPrompt } from './SolutionRenderer';
 
 const button = 'rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-stone-50 disabled:opacity-50';
 const limit = 10 * 1024 * 1024;
@@ -58,7 +59,7 @@ export default function ChapterQuestionCreate({ chapterId, busy, run, onApplied 
         <div className="mt-3 space-y-3">
           {group.questions.map(question => <article key={question.question_no} className="space-y-2 rounded-lg border border-stone-200 p-3">
             <p className="text-xs text-stone-600"><span className="font-bold text-stone-900">{question.question_no}</span>
-              {question.type !== 'dung_sai' && ' · ' + COGNITIVE_LEVELS[question.cognitive_level]}
+              {!hasParts(question.type) && ' · ' + COGNITIVE_LEVELS[question.cognitive_level]}
               {question.type === 'trac_nghiem' && ' · đáp án ' + question.correctChoice}
               {question.spec_line && ' · ' + (lessonLine(question.spec_line)?.text ?? question.spec_line)}
               {question.competency && ' · ' + competencyLabel(question.competency)}</p>
@@ -68,8 +69,16 @@ export default function ChapterQuestionCreate({ chapterId, busy, run, onApplied 
                 {item.label}) {item.verdict ? 'Đúng' : 'Sai'} · {COGNITIVE_LEVELS[item.cognitive_level]}{item.spec_line ? ' · ' + (lessonLine(item.spec_line)?.text ?? item.spec_line) : ''}{item.competency ? ' · ' + competencyLabel(item.competency) : ''}
               </li>)}
             </ul>}
-            <details className="text-xs"><summary className="cursor-pointer font-semibold text-amber-900">Lời giải</summary>
-              <p className="mt-1 whitespace-pre-wrap">{question.solution}</p></details>
+            {question.type === 'written' && <ul className="space-y-1 text-xs text-stone-700">
+              {question.statements.map((item: { cognitive_level: number; spec_line?: string; competency?: string; marking?: unknown }, index: number, all: unknown[]) => <li key={index}>
+                {partLabel(all, index) && partLabel(all, index) + ') '}{COGNITIVE_LEVELS[item.cognitive_level]} · {pointText(partPoints(item))} điểm{item.spec_line ? ' · ' + (lessonLine(item.spec_line)?.text ?? item.spec_line) : ''}{item.competency ? ' · ' + competencyLabel(item.competency) : ''}
+              </li>)}
+            </ul>}
+            {question.type === 'written' ? <details className="text-xs"><summary className="cursor-pointer font-semibold text-amber-900">Hướng dẫn chấm</summary>
+              <div className="mt-2 text-sm"><MarkingGuide parts={question.statements} /></div>
+              {question.source_note && <p className="mt-1 text-stone-600">{question.source_note}</p>}</details>
+              : <details className="text-xs"><summary className="cursor-pointer font-semibold text-amber-900">Lời giải</summary>
+              <p className="mt-1 whitespace-pre-wrap">{question.solution}</p></details>}
           </article>)}
         </div>
       </details>)}

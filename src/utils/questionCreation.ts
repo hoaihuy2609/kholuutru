@@ -2,7 +2,10 @@ import type { BlogPost, StudyLesson, StudyQuestionType } from '../../types';
 import { competencyLabel, readCompetency } from '../data/competencies';
 import { lessonLine } from '../data/lessonLines';
 import { programmeRow, readProgrammeMatch } from '../data/programmeRows';
+import { hasParts } from './cognitiveLevels';
+import { normalizeQuestionTable } from './questionTable';
 import { getStudyChapter, isStudyQuestionType, nextStudyQuestionNumber } from './studyLibrary';
+import { MARKING_STEP, MAX_WRITTEN_PARTS, pointText, WRITTEN_POINTS, writtenPoints } from './writtenQuestion';
 
 /**
  * Nạp câu mới vào kho từ JSON (physivault.questions.create.v1). Mỗi nhóm là một bài trong kho (theo tên và loại câu);
@@ -26,7 +29,9 @@ export interface QuestionCreateBatch {
 }
 
 const QUESTION_KEYS = ['type', 'question_text', 'choices', 'correctChoice', 'statements', 'cognitive_level', 'solution',
-  'short_answer', 'spec_line', 'competency', 'programme_row', 'programme_match', 'learning_outcomes', 'image_svg', 'image_layout', 'image_width'];
+  'short_answer', 'spec_line', 'competency', 'programme_row', 'programme_match', 'learning_outcomes', 'image_svg', 'image_layout', 'image_width',
+  'question_table', 'solution_images', 'source_note'];
+const svg = (value: unknown) => typeof value === 'string' && /^<svg[\s>]/.test(value.trim()) && value.length <= 200000;
 
 /** Lỗi của một câu (rỗng khi hợp lệ), viết để giáo viên đọc. */
 function questionErrors(question: unknown, type: StudyQuestionType, chapterId: string): string[] {
@@ -36,7 +41,7 @@ function questionErrors(question: unknown, type: StudyQuestionType, chapterId: s
   if (unknown.length) errors.push('có trường lạ: ' + unknown.join(', ') + '.');
   if (question.type !== type) errors.push('loại câu khác loại của nhóm.');
   if (!text(question.question_text)) errors.push('thiếu đề bài.');
-  if (!text(question.solution)) errors.push('thiếu lời giải.');
+  if (type === 'written' ? question.solution !== undefined && !text(question.solution) : !text(question.solution)) errors.push('thiếu lời giải.');
   const line = (value: unknown, need: number) => {
     const found = lessonLine(value);
     if (!found || found.chapterId !== chapterId) return 'dòng YCCĐ không thuộc chương.';
@@ -57,6 +62,33 @@ function questionErrors(question: unknown, type: StudyQuestionType, chapterId: s
         }
       }
     });
+  } else if (type === 'written') {
+    if (question.competency !== undefined || question.cognitive_level !== undefined || question.spec_line !== undefined) {
+      errors.push('câu Tự luận ghi mức độ, dòng YCCĐ và mã năng lực ở từng ý.');
+    }
+    // Bài của câu trong ma trận lấy từ dòng chương trình; thiếu dòng này thì câu không hiện ra để chọn.
+    if (question.programme_row === undefined) errors.push('thiếu dòng chương trình (programme_row).');
+    const parts = question.statements;
+    if (!Array.isArray(parts) || !parts.length || parts.length > MAX_WRITTEN_PARTS) errors.push('cần từ 1 đến ' + MAX_WRITTEN_PARTS + ' ý.');
+    else {
+      parts.forEach((item: unknown, index: number) => {
+        const label = 'abcd'[index];
+        if (!object(item) || item.label !== label || !text(item.claim, 3000) || !level(item.cognitive_level)) {
+          errors.push('ý ' + label + ' thiếu nội dung hoặc mức độ.');
+          return;
+        }
+        const marking: unknown = item.marking;
+        const steps = Array.isArray(marking) && marking.length > 0 && marking.every((step: unknown) => object(step) && text(step.text, 3000)
+          && typeof step.points === 'number' && step.points > 0 && Number.isInteger(step.points / MARKING_STEP));
+        for (const problem of [item.spec_line === undefined ? 'thiếu dòng YCCĐ.' : line(item.spec_line, item.cognitive_level), badCode(item.competency),
+          steps ? '' : 'hướng dẫn chấm cần các bước có nội dung và điểm (bội của 0,25).',
+          item.table === undefined || normalizeQuestionTable(item.table) ? '' : 'bảng số liệu không hợp lệ.']) {
+          if (problem) errors.push('ý ' + label + ': ' + problem);
+        }
+      });
+      const total = writtenPoints(question);
+      if (total !== WRITTEN_POINTS) errors.push('tổng điểm hướng dẫn chấm là ' + pointText(total) + ', cần ' + pointText(WRITTEN_POINTS) + '.');
+    }
   } else {
     if (!level(question.cognitive_level)) errors.push('thiếu mức độ 1, 2 hoặc 3.');
     if (question.spec_line !== undefined) {
@@ -75,8 +107,11 @@ function questionErrors(question: unknown, type: StudyQuestionType, chapterId: s
   if (type === 'tu_luan' && !text(question.short_answer, 40)) errors.push('thiếu đáp số trả lời ngắn.');
   if (question.programme_row !== undefined && (programmeRow(question.programme_row)?.chapterId !== chapterId
     || !readProgrammeMatch(question.programme_match))) errors.push('YCCĐ chương trình không thuộc chương hoặc thiếu mức khớp.');
-  if (question.image_svg !== undefined && !(typeof question.image_svg === 'string' && /^<svg[\s>]/.test(question.image_svg.trim())
-    && question.image_svg.length <= 200000)) errors.push('hình vẽ phải là mã SVG.');
+  if (question.image_svg !== undefined && !svg(question.image_svg)) errors.push('hình vẽ phải là mã SVG.');
+  if (question.solution_images !== undefined && !(Array.isArray(question.solution_images) && question.solution_images.length <= 4
+    && question.solution_images.every((image: unknown) => object(image) && svg(image.svg)))) errors.push('hình của lời giải phải là mã SVG.');
+  if (question.question_table !== undefined && !normalizeQuestionTable(question.question_table)) errors.push('bảng trong đề bài không hợp lệ.');
+  if (question.source_note !== undefined && !text(question.source_note, 500)) errors.push('ghi chú nguồn không hợp lệ.');
   if (question.image_layout !== undefined && !['auto', 'right', 'bottom'].includes(question.image_layout)) errors.push('kiểu đặt hình không hợp lệ.');
   if (question.learning_outcomes !== undefined && !(Array.isArray(question.learning_outcomes)
     && question.learning_outcomes.every((item: unknown) => text(item, 3000)))) errors.push('YCCĐ của câu không hợp lệ.');
@@ -106,10 +141,11 @@ export function parseQuestionCreateFile(input: string): QuestionCreateFile {
   return data as QuestionCreateFile;
 }
 
-/** Câu lưu trong kho, cùng cách ghi với câu soạn trên web: lời giải chép sang các bước; trả lời ngắn ghi đáp số cuối lời giải. */
+/** Câu lưu trong kho, cùng cách ghi với câu soạn trên web: lời giải chép sang các bước; trả lời ngắn ghi đáp số cuối lời giải;
+ * tự luận để hướng dẫn chấm ở từng ý. */
 function storedQuestion(question: Obj, number: number, sourceNote?: string): Obj {
   const steps = (body: string) => [{ title: '', text: body, formula: '', formula2: '' }];
-  const solution = question.type === 'tu_luan' ? question.solution.trim() + '\nTrả lời ngắn: ' + question.short_answer.trim() + '.' : question.solution;
+  const solution = question.type === 'tu_luan' ? question.solution.trim() + '\nTrả lời ngắn: ' + question.short_answer.trim() + '.' : question.solution ?? '';
   const stored: Obj = {
     question_no: 'Câu ' + number, question_text: question.question_text, question_latex: '', type: question.type,
     solution, tikz_code: '', image_svg: question.image_svg ?? '', image_url: '', image_telegram_file_id: '',
@@ -118,18 +154,24 @@ function storedQuestion(question: Obj, number: number, sourceNote?: string): Obj
     statements: question.type === 'dung_sai' ? question.statements.map((item: Obj) => ({
       label: item.label, claim: item.claim, claim_latex: '', verdict: item.verdict, steps: steps(''), cognitive_level: item.cognitive_level,
       ...(item.spec_line ? { spec_line: item.spec_line } : {}), ...(item.competency ? { competency: item.competency } : {}),
+    })) : question.type === 'written' ? question.statements.map((item: Obj) => ({
+      label: item.label, claim: item.claim, claim_latex: '', verdict: null, steps: [], cognitive_level: item.cognitive_level,
+      spec_line: item.spec_line, ...(item.competency ? { competency: item.competency } : {}), ...(item.table ? { table: item.table } : {}),
+      marking: item.marking.map((step: Obj) => ({ text: step.text, points: step.points })),
     })) : [],
     choices: question.type === 'trac_nghiem' ? question.choices : [],
     correctChoice: question.type === 'trac_nghiem' ? question.correctChoice : '',
     solutionSteps: question.type === 'trac_nghiem' ? steps(solution) : [],
   };
-  if (question.type !== 'dung_sai') stored.cognitive_level = question.cognitive_level;
+  if (!hasParts(question.type)) stored.cognitive_level = question.cognitive_level;
   if (question.spec_line) stored.spec_line = question.spec_line;
   if (question.competency) stored.competency = question.competency;
   if (question.programme_row) { stored.programme_row = question.programme_row; stored.programme_match = question.programme_match; }
   if (question.learning_outcomes) stored.learning_outcomes = question.learning_outcomes;
   if (typeof question.image_width === 'number') stored.image_width = question.image_width;
-  if (sourceNote) stored.source_note = sourceNote;
+  if (question.question_table) stored.question_table = question.question_table;
+  if (question.solution_images?.length) stored.solution_images = question.solution_images;
+  if (question.source_note ?? sourceNote) stored.source_note = question.source_note ?? sourceNote;
   return stored;
 }
 

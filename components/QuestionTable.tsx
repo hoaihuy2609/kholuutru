@@ -6,7 +6,7 @@ export default function QuestionTable({ table, renderCell }: {
   renderCell: (text: string) => ReactNode;
 }) {
   return (
-    <div className="my-2 overflow-x-auto">
+    <div className="my-2 overflow-x-auto [&_div]:!text-left">
       <table className="w-full table-fixed border-collapse text-left text-[0.95em] [overflow-wrap:anywhere]"
         style={{ minWidth: table.headers.length > 2 ? `${table.headers.length * 4.5}rem` : undefined }}>
         <thead className="bg-stone-50">

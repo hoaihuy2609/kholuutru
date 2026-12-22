@@ -6,6 +6,9 @@ export function readCognitiveLevel(value: unknown): number {
     ? Math.min(value, 3) : 0;
 }
 
+/** Câu gồm nhiều ý, mỗi ý có mức độ, dòng YCCĐ và năng lực riêng (lưu ở `statements`): Đúng/Sai và Tự luận. */
+export const hasParts = (type: unknown): type is 'dung_sai' | 'written' => type === 'dung_sai' || type === 'written';
+
 type LeveledQuestion = {
   type?: string; cognitive_level?: unknown; level?: number;
   statements?: readonly { cognitive_level?: unknown; label?: string }[];
@@ -13,7 +16,7 @@ type LeveledQuestion = {
 
 export function questionLevels(question: LeveledQuestion | undefined, fallback?: number): number[] {
   const defaultLevel = readCognitiveLevel(question?.cognitive_level ?? fallback ?? question?.level);
-  if (question?.type === 'dung_sai' && question.statements?.length) {
+  if (hasParts(question?.type) && question?.statements?.length) {
     return question.statements.map(statement => statement.cognitive_level === undefined ? defaultLevel : readCognitiveLevel(statement.cognitive_level));
   }
   return [defaultLevel];

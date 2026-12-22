@@ -2,7 +2,7 @@ import type { StudyLesson, StudyQuestionType, StudySection } from '../../types';
 import { STUDY_CHAPTERS } from './studyLibrary';
 import { COGNITIVE_LEVELS, questionLevels, readCognitiveLevel } from './cognitiveLevels';
 
-export type MatrixQuestionType = StudyQuestionType | 'written' | '';
+export type MatrixQuestionType = StudyQuestionType | '';
 
 export interface MatrixRow {
     section: string;
@@ -191,6 +191,10 @@ function matchesRowLevels(rows: MatrixRow[], candidate: {
     type: StudyQuestionType; level?: number; statements?: readonly { label?: string; cognitive_level?: unknown }[];
 }) {
     if (rows.some(row => row.type !== candidate.type)) return false;
+    if (candidate.type === 'written') {
+        const levels = questionLevels(candidate);
+        return rows.every(row => !row.level || levels.includes(readCognitiveLevel(row.level)));
+    }
     if (candidate.type !== 'dung_sai') return rows.every(row => !row.level || readCognitiveLevel(row.level) === readCognitiveLevel(candidate.level));
     const levels = questionLevels(candidate);
     if (candidate.statements?.length !== 4) return false;

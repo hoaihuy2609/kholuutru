@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { splitColumnPoints } from '../utils/matrixPoints';
+import { fixedPoints, splitColumnPoints } from '../utils/matrixPoints';
 
 const col = (key: string, type: string, level: number, count: number) => ({ key, type, level, count });
 const total = (columns: ReturnType<typeof col>[], points: Record<string, number>) =>
-    columns.reduce((sum, column) => sum + column.count * (column.type === 'dung_sai' ? 1 : points[column.key] ?? 0), 0);
+    columns.reduce((sum, column) => sum + column.count * (fixedPoints(column.type) ?? points[column.key] ?? 0), 0);
 
 describe('round points per matrix cell', () => {
     it('gives the national 18 + 4 + 6 paper a quarter point per question and true-false 1 point', () => {
@@ -25,6 +25,15 @@ describe('round points per matrix cell', () => {
     it('spreads extra quarter points over cells instead of piling them on one', () => {
         const columns = [col('b', 'trac_nghiem', 1, 4), col('h', 'trac_nghiem', 2, 4), col('v', 'trac_nghiem', 3, 4), col('ds', 'dung_sai', 0, 2), col('t', 'tu_luan', 3, 2)];
         expect(splitColumnPoints(columns, 10)).toEqual({ b: 0.5, h: 0.5, v: 0.75, t: 0.5 });
+    });
+
+    it('leaves the fixed score of true-false and written questions out of the split', () => {
+        const columns = [col('b', 'trac_nghiem', 1, 4), col('h', 'trac_nghiem', 2, 4), col('v', 'trac_nghiem', 3, 4), col('ds', 'dung_sai', 0, 2),
+            col('t', 'tu_luan', 3, 4), col('w', 'written', 0, 2)];
+        const points = splitColumnPoints(columns, 10);
+        expect(points).not.toHaveProperty('w');
+        expect(points).toMatchObject({ b: 0.25, h: 0.25 });
+        expect(total(columns, points)).toBe(10);
     });
 
     it('stays at or below the scale when no round split reaches it exactly', () => {

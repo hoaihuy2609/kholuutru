@@ -54,6 +54,9 @@ export interface SolutionStatement {
   claim_latex: string;
   verdict: true | false | null;
   steps: SolutionStep[];
+  /** Tự luận: các bước chấm của ý (điểm của ý là tổng) và bảng số liệu đi sau lời của ý. */
+  marking?: { text: string; points: number }[];
+  table?: { headers: string[]; rows: string[][] };
 }
 
 // ── Exam (Thi Thử) Types ──────────────────────────────────────────
@@ -151,7 +154,8 @@ export interface NotificationFetch {
 
 // ── Blog Types ──────────────────────────────────────────
 
-export type StudyQuestionType = 'trac_nghiem' | 'dung_sai' | 'tu_luan';
+/** Lưu ý: `tu_luan` là câu Trả lời ngắn (tên cũ trong kho); câu Tự luận có hướng dẫn chấm là `written`. */
+export type StudyQuestionType = 'trac_nghiem' | 'dung_sai' | 'tu_luan' | 'written';
 export type StudyQuestionGroup = 'ly_thuyet' | 'tinh_toan';
 
 export interface StudySection {

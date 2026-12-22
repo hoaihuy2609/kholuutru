@@ -29,6 +29,7 @@ export const STUDY_QUESTION_TYPES: { value: StudyQuestionType; label: string }[]
   { value: 'trac_nghiem', label: 'Trắc nghiệm 4 đáp án' },
   { value: 'dung_sai', label: 'Đúng/Sai' },
   { value: 'tu_luan', label: 'Trả lời ngắn' },
+  { value: 'written', label: 'Tự luận' },
 ];
 
 export function isStudyQuestionType(value?: string | null): value is StudyQuestionType {

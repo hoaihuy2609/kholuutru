@@ -1,6 +1,7 @@
 import katex from 'katex';
 import katexStyles from 'katex/dist/katex.min.css?inline';
 import { COMPETENCY_GROUPS, COMPETENCY_SOURCE, competency, competencyLabel, uniqueCompetencies } from '../data/competencies';
+import { hasParts } from './cognitiveLevels';
 import { matrixSpecificationRows, type MatrixExportDocument, type MatrixExportType } from './matrixExport';
 
 const escape = (text: string) => text.replace(/[&<>"']/g, char =>
@@ -35,7 +36,7 @@ export interface MatrixExportHtmlOptions {
 export function matrixExportHtml(document: MatrixExportDocument, draft = false, options: MatrixExportHtmlOptions = {}) {
     const { editable = false, edited } = options;
     const { settings, formats, topics, units } = document;
-    const hasStatements = formats.some(format => format.type === 'dung_sai');
+    const hasStatements = formats.some(format => hasParts(format.type));
     const blueprintRows: string[] = [];
     const chapterIds = [...new Set(topics.map(topic => topic.chapterId))];
     const orderedTopics = chapterIds.flatMap(chapterId => topics.filter(topic => topic.chapterId === chapterId));
@@ -98,8 +99,10 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
             if (!rows.length) specification.push(`<tr><td>${topicNumber}</td><th class="left">${text(topic.topic)}</th><td class="left">Chưa chọn câu.</td>${formats.map(() => '<td>-</td><td>-</td>').join('')}</tr>`);
         }
     }
-    const countWidth = formats.length === 1 ? 12 : 6;
-    const referenceWidth = (100 - 4 - 17 - 40 - formats.length * countWidth) / formats.length;
+    // Đủ bốn dạng thì nhường chỗ cho cột mã câu để chữ "Nhiều", "Đúng" không bị bẻ đôi.
+    const outcomeWidth = formats.length > 3 ? 38 : 40;
+    const countWidth = formats.length === 1 ? 12 : formats.length > 3 ? 5.5 : 6;
+    const referenceWidth = (100 - 4 - 17 - outcomeWidth - formats.length * countWidth) / formats.length;
     const warnings = draft && document.issues.length
         ? `<aside class="draft-note"><strong>BẢN NHÁP - chưa chốt theo ma trận phân bổ.</strong><br>${document.issues.map(text).join('<br>')}</aside>` : '';
     const scope = settings.scope.trim() || [...new Set(topics.map(topic => topic.chapter))].join('; ');
@@ -129,7 +132,7 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
             </tbody></table>${warnings}
         </section>
         <section class="specification-section"><h2>II. BẢN ĐẶC TẢ ĐỀ KIỂM TRA</h2>
-            <table class="specification"><colgroup><col style="width:4%"><col style="width:17%"><col style="width:40%">
+            <table class="specification"><colgroup><col style="width:4%"><col style="width:17%"><col style="width:${outcomeWidth}%">
             ${formats.map(() => `<col style="width:${countWidth}%">`).join('')}${formats.map(() => `<col style="width:${referenceWidth}%">`).join('')}</colgroup>
             <thead><tr><th rowspan="2">STT</th><th rowspan="2">Nội dung/<br>đơn vị kiến thức</th><th rowspan="2">Mức độ đánh giá / Yêu cầu cần đạt</th><th colspan="${formats.length}">Số câu/ý${usedCodes.length ? ' [năng lực]' : ''}</th><th colspan="${formats.length}">Mã câu/ý trong đề</th></tr>
             <tr>${[0, 1].map(() => formats.map(({ type, label }) => `<th class="type-head ${colors[type]}">${text(label)}</th>`).join('')).join('')}</tr></thead>

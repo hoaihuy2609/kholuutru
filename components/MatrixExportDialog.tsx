@@ -149,20 +149,21 @@ function ExamQuestion({ units, selection, edited, picked, onSet, onPick }: {
 }) {
     const first = units[0];
     const content = useMemo(() => selection?.preview?.() ?? '', [selection]);
-    const trueFalse = first.type === 'dung_sai';
+    // Câu nhiều ý (Đúng/Sai, Tự luận) ghi mức và YCCĐ theo từng ý.
+    const parts = units.length > 1;
     return <article data-question={first.questionId}
         className={'scroll-mt-3 space-y-3 rounded-xl border bg-white p-4 ' + (picked ? 'border-amber-500 ring-2 ring-amber-200' : 'border-stone-200')}>
         <button type="button" onClick={onPick} title="Xem dòng YCCĐ của câu này trong bản đặc tả"
             className="flex w-full flex-wrap items-baseline gap-x-2 text-left text-sm">
             <strong className="text-stone-900">Phần {MATRIX_EXPORT_FORMATS.find(format => format.type === first.type)?.part} · Câu {first.reference.replace(/[a-d]$/, '').slice(1)}</strong>
-            <span className="text-stone-600">{trueFalse ? units.map(unit => unit.reference.slice(-1) + ') ' + MATRIX_LEVELS[unit.level]).join(' · ') : MATRIX_LEVELS[first.level]}</span>
+            <span className="text-stone-600">{parts ? units.map(unit => unit.reference.slice(-1) + ') ' + MATRIX_LEVELS[unit.level]).join(' · ') : MATRIX_LEVELS[first.level]}</span>
             {selection && <span className="text-xs text-stone-500">· Kho: {selection.item.questionNo}</span>}
         </button>
         {content ? <SolutionQuestionPrompt content={content} />
             : <p className="whitespace-pre-wrap text-sm">{selection?.item.qText}</p>}
         <div className="space-y-2 rounded-lg bg-stone-50 p-3">
             {units.map(unit => <OutcomeField key={unit.key} unit={unit} edited={edited.has(unit.key)} onSet={onSet}
-                label={(trueFalse ? 'YCCĐ ý ' + unit.reference.slice(-1) + ' (' + MATRIX_LEVELS[unit.level] + ')' : 'YCCĐ của câu này')
+                label={(parts ? 'YCCĐ ý ' + unit.reference.slice(-1) + ' (' + MATRIX_LEVELS[unit.level] + ')' : 'YCCĐ của câu này')
                     + (unit.competency ? ' · Năng lực ' + competencyLabel(unit.competency) : '')} />)}
         </div>
     </article>;
@@ -190,7 +191,7 @@ export default function MatrixExportDialog({ allocations, selections, scale = 10
     const edited = useMemo(() => new Set(document.units.filter(unit => outcomes[unit.key] !== undefined).map(unit => unit.key)), [document, outcomes]);
     const html = useMemo(() => open ? matrixExportHtml(document, false, { editable: true, edited }) : '', [open, document, edited]);
     const bySlot = useMemo(() => new Map(selections.map(selection => [selection.slot.id, selection])), [selections]);
-    /** Câu trong đề theo thứ tự phần I, II, III rồi số câu; mỗi câu gồm các ý của nó. */
+    /** Câu trong đề theo thứ tự phần I, II, III, IV rồi số câu; mỗi câu gồm các ý của nó. */
     const questions = useMemo(() => {
         const groups = new Map<string, MatrixExportUnit[]>();
         for (const unit of document.units) {

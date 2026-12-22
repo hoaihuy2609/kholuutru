@@ -4,11 +4,12 @@ import type { FieldChange, QuestionCorrection } from './questionCorrections';
 import { programmeRow, readProgrammeMatch, type ProgrammeMatch } from '../data/programmeRows';
 import { lessonLine } from '../data/lessonLines';
 import { readCompetency } from '../data/competencies';
+import { hasParts } from './cognitiveLevels';
 
 type LevelUpdate = { question_id: string; cognitive_level?: number; statement_levels?: number[]; learning_outcomes?: string[];
   /** Dòng YCCĐ chương trình (programmeRows) mà câu được rót vào, kèm mức khớp. */
   programme_row?: string; programme_match?: ProgrammeMatch;
-  /** Dòng YCCĐ theo bài (lessonLines) của câu trắc nghiệm, trả lời ngắn; Đúng/Sai dùng statement_lines (null: ý chưa có dòng). */
+  /** Dòng YCCĐ theo bài (lessonLines) của câu trắc nghiệm, trả lời ngắn; Đúng/Sai, Tự luận dùng statement_lines (null: ý chưa có dòng). */
   spec_line?: string; statement_lines?: (string | null)[];
   /** Mã năng lực vật lí (competencies), cùng cách chia: cả câu, hoặc từng ý a, b, c, d (null: ý chưa có mã). */
   competency?: string; statement_competencies?: (string | null)[] };
@@ -19,6 +20,8 @@ export type CognitivePreview = { changes: QuestionCorrection[]; errors: string[]
 type History = { export_id: string; chapter_id: string; created_at: string; undone_at?: string; changes: QuestionCorrection[] };
 const object = (value: unknown): value is Record<string, any> => !!value && typeof value === 'object' && !Array.isArray(value);
 const only = (value: Record<string, any>, keys: string[]) => Object.keys(value).every(key => keys.includes(key));
+/** Một giá trị cho mỗi ý: Đúng/Sai 4 ý, Tự luận 1 đến 4 ý (số ý được so lại với câu trong kho). */
+const perPart = (value: unknown): value is unknown[] => Array.isArray(value) && value.length >= 1 && value.length <= 4;
 const validLevel = (value: unknown) => typeof value === 'number' && [1, 2, 3].includes(value);
 const snapshot = (value: Record<string, any>, key: string): OutcomeValue => Object.hasOwn(value, key)
   ? { present: true, value: value[key] } : { present: false };
@@ -38,22 +41,22 @@ export function parseCognitiveResult(text: string): CognitiveResult {
       || !['cognitive_level', 'statement_levels', 'learning_outcomes', 'programme_row', 'spec_line', 'statement_lines', 'competency', 'statement_competencies'].some(key => key in update)
       || (('spec_line' in update) && ('statement_lines' in update))
       || ('spec_line' in update && lessonLine(update.spec_line)?.chapterId !== input.chapter_id)
-      || ('statement_lines' in update && (!Array.isArray(update.statement_lines) || update.statement_lines.length !== 4
+      || ('statement_lines' in update && (!perPart(update.statement_lines)
         || !update.statement_lines.every((line: unknown) => line === null || lessonLine(line)?.chapterId === input.chapter_id)))
       || (('competency' in update) && ('statement_competencies' in update))
       || ('competency' in update && !readCompetency(update.competency))
-      || ('statement_competencies' in update && (!Array.isArray(update.statement_competencies) || update.statement_competencies.length !== 4
+      || ('statement_competencies' in update && (!perPart(update.statement_competencies)
         || !update.statement_competencies.every((code: unknown) => code === null || readCompetency(code))))
       || (('programme_row' in update) !== ('programme_match' in update))
       || ('programme_row' in update && programmeRow(update.programme_row)?.chapterId !== input.chapter_id)
       || ('programme_match' in update && !readProgrammeMatch(update.programme_match))
       || ('cognitive_level' in update && !validLevel(update.cognitive_level))
-      || ('statement_levels' in update && (!Array.isArray(update.statement_levels)
-        || update.statement_levels.length !== 4 || !update.statement_levels.every(validLevel)))
+      || ('statement_levels' in update && (!perPart(update.statement_levels)
+        || !update.statement_levels.every(validLevel)))
       || ('learning_outcomes' in update && (!Array.isArray(update.learning_outcomes) || !update.learning_outcomes.length
         || update.learning_outcomes.length > 30 || update.learning_outcomes.some((line: unknown) =>
           typeof line !== 'string' || !line.trim() || line.length > 3000)))) {
-      throw new Error('Mã câu, mức độ, dòng YCCĐ hoặc mã năng lực không hợp lệ. Dùng mức 1, 2, 3; mã năng lực như 1.1, 2.4, 3.1; Đúng/Sai cần đủ mức độ, dòng YCCĐ và mã năng lực của a, b, c, d; dòng YCCĐ phải thuộc chương này, dòng YCCĐ chương trình đi kèm programme_match.');
+      throw new Error('Mã câu, mức độ, dòng YCCĐ hoặc mã năng lực không hợp lệ. Dùng mức 1, 2, 3; mã năng lực như 1.1, 2.4, 3.1; Đúng/Sai, Tự luận cần đủ mức độ, dòng YCCĐ và mã năng lực của từng ý; dòng YCCĐ phải thuộc chương này, dòng YCCĐ chương trình đi kèm programme_match.');
     }
     seen.add(update.question_id);
   }
@@ -94,16 +97,19 @@ export function previewCognitiveResult(blogs: BlogPost[], manifest: OutcomeExpor
       if (fingerprint !== fingerprints.get(source.question_id)) throw new Error('Nội dung đã đổi ngoài các đợt sửa đã đối chiếu.');
       const patch: Record<string, unknown> = {};
       const levelGiven = update.cognitive_level !== undefined || update.statement_levels !== undefined;
-      if (question.type === 'dung_sai' ? update.spec_line : update.statement_lines) {
-        throw new Error(question.type === 'dung_sai' ? 'Đúng/Sai cần statement_lines cho bốn ý.' : 'Trắc nghiệm và trả lời ngắn cần spec_line.');
+      const parts = hasParts(question.type);
+      if (parts ? update.spec_line : update.statement_lines) {
+        throw new Error(parts ? 'Đúng/Sai, Tự luận cần statement_lines cho từng ý.' : 'Trắc nghiệm và trả lời ngắn cần spec_line.');
       }
-      if (question.type === 'dung_sai' ? update.competency : update.statement_competencies) {
-        throw new Error(question.type === 'dung_sai' ? 'Đúng/Sai cần statement_competencies cho bốn ý.' : 'Trắc nghiệm và trả lời ngắn cần competency.');
+      if (parts ? update.competency : update.statement_competencies) {
+        throw new Error(parts ? 'Đúng/Sai, Tự luận cần statement_competencies cho từng ý.' : 'Trắc nghiệm và trả lời ngắn cần competency.');
       }
-      if ((levelGiven || update.statement_lines || update.statement_competencies) && question.type === 'dung_sai') {
-        if ((levelGiven && !update.statement_levels) || !Array.isArray(question.statements) || question.statements.length !== 4
+      if ((levelGiven || update.statement_lines || update.statement_competencies) && parts) {
+        const count = Array.isArray(question.statements) ? question.statements.length : 0;
+        if ((levelGiven && !update.statement_levels) || !count || (question.type === 'dung_sai' && count !== 4)
+          || [update.statement_levels, update.statement_lines, update.statement_competencies].some(list => list && list.length !== count)
           || question.statements.some((st: any, index: number) => String(st.label).toLowerCase() !== 'abcd'[index])) {
-          throw new Error('Không khớp bốn mệnh đề a, b, c, d.');
+          throw new Error(question.type === 'dung_sai' ? 'Không khớp bốn mệnh đề a, b, c, d.' : 'Không khớp các ý của câu tự luận.');
         }
         patch.statements = question.statements.map((statement: any, index: number) => {
           const next = { ...statement };

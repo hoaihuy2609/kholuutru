@@ -7,7 +7,7 @@ import type { MatrixAllocation } from '../utils/matrixPlan';
 const chapter = 'g10-ch3';
 let next = 0;
 function question(lesson: number, type: 'trac_nghiem' | 'tu_luan', level: number, line?: string): LessonCandidate;
-function question(lesson: number, type: 'dung_sai', levels: number[], lines: (string | undefined)[]): LessonCandidate;
+function question(lesson: number, type: 'dung_sai' | 'written', levels: number[], lines: (string | undefined)[]): LessonCandidate;
 function question(lesson: number, type: LessonCandidate['item']['type'], level: number | number[], line?: string | (string | undefined)[]): LessonCandidate {
     const id = 'q' + ++next;
     const statements = Array.isArray(level) ? level.map((value, index) => ({ label: 'abcd'[index], claim: id + 'abcd'[index], cognitive_level: value })) : undefined;
@@ -39,9 +39,10 @@ describe('lesson lines', () => {
 describe('specification by lesson', () => {
     it('uses lessons only when every content is a lesson with lines, counting true-false by question', () => {
         expect(lessonTopics([allocation(23, 'trac_nghiem', 1, 2), allocation(23, 'dung_sai', 0, 3)])?.[0])
-            .toMatchObject({ lesson: { id: 23 }, need: { trac_nghiem: [2, 0, 0] }, trueFalse: 3 });
+            .toMatchObject({ lesson: { id: 23 }, need: { trac_nghiem: [2, 0, 0] }, whole: { dung_sai: 3, written: 0 } });
         expect(lessonTopics([allocation(23, 'trac_nghiem', 1, 2), { ...allocation(23, 'trac_nghiem', 1, 1), topicId: 'work' }])).toBeUndefined();
         expect(lessonTopics([allocation(23, 'dung_sai', 2, 4)])).toBeUndefined();
+        expect(lessonTopics([allocation(23, 'written', 3, 1)])).toBeUndefined();
     });
 
     it('suggests questions spread over lines, true-false statements matching the matrix, and exports each statement at its own line', () => {
@@ -102,6 +103,25 @@ describe('specification by lesson', () => {
         }
         expect(suggestLessons(lessonTopics([allocation(26, 'dung_sai', 0, 3)])!, lessonPool([loose, lined], [chapter])).notes)
             .toEqual(['Bài 26. Cơ năng và định luật bảo toàn cơ năng · Đúng/Sai: kho thiếu 1 câu.']);
+    });
+
+    it('chooses written questions as a whole and puts each part at its own line', () => {
+        const written = question(26, 'written', [2, 3, 3], ['26-H1', '26-V1', '26-V2']);
+        const other = question(26, 'written', [3, 3], ['26-V1', '26-V1']);
+        for (const item of [written, other]) for (const part of item.item.statements!) part.marking = [{ text: 'Bước', points: item === written ? 0.5 : 0.75 }];
+        const allocations = [allocation(26, 'written', 0, 1)];
+        const topics = lessonTopics(allocations)!;
+        const pool = lessonPool([written, other], [chapter]);
+        expect(lessonStatus(topics[0], new Set(), pool.byId)).toMatchObject({ missing: ['1 câu Tự luận'], needed: 1 });
+        expect(lessonStatus(topics[0], new Set([written.item.id, other.item.id]), pool.byId)).toMatchObject({ done: false, over: ['1 câu Tự luận'] });
+        expect(suggestLessons(topics, pool, () => 0.5).chosen.size).toBe(1);
+        const chosen = new Set([written.item.id]);
+        expect(lessonIssues(topics, chosen, pool.byId)).toEqual([]);
+        const { selections } = lessonSelections(allocations, topics, chosen, pool.byId);
+        const doc = buildMatrixExport(allocations, selections, { ...defaultMatrixExportSettings(), targetScore: 1.5 });
+        expect(doc.issues).toEqual([]);
+        expect(doc.units.map(unit => [unit.reference, unit.level, unit.outcome])).toEqual([['C1a', 2, lessonLine('g10-ch3-26-H1')!.text],
+            ['C1b', 3, lessonLine('g10-ch3-26-V1')!.text], ['C1c', 3, lessonLine('g10-ch3-26-V2')!.text]]);
     });
 
     it('reports what is missing or over for a lesson', () => {

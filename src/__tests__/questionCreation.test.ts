@@ -9,6 +9,12 @@ const tl = { type: 'tu_luan', question_text: 'Tính nhiệt lượng.', cognitiv
     image_svg: '<svg xmlns="http://www.w3.org/2000/svg"></svg>', image_layout: 'bottom' };
 const ds = { type: 'dung_sai', question_text: 'Một quạt điện.', solution: 'a) Đúng…', statements: 'abcd'.split('').map((label, index) =>
     ({ label, claim: 'Ý ' + label, verdict: index % 2 === 0, cognitive_level: index < 2 ? 1 : 2, ...(index < 2 ? { spec_line: 'g10-ch3-27-B1' } : {}) })) };
+const svg = '<svg xmlns="http://www.w3.org/2000/svg"></svg>';
+const written = { type: 'written', question_text: 'Một vật rơi.', programme_row: 'g10-ch3-yc07b', programme_match: 'direct', image_svg: svg,
+    question_table: { headers: ['t (s)', 'h (m)'], rows: [['0', '20']] }, solution_images: [{ svg }], statements: [
+        { label: 'a', claim: 'Giải thích.', cognitive_level: 2, spec_line: 'g10-ch3-26-H1', competency: '1.4', marking: [{ text: 'Nêu được.', points: 0.5 }] },
+        { label: 'b', claim: 'Tính.', cognitive_level: 3, spec_line: 'g10-ch3-26-V1', competency: '3.1', table: { headers: ['x', 'y'], rows: [['1', '2']] },
+            marking: [{ text: 'Viết công thức.', points: 0.5 }, { text: 'Thay số.', points: 0.5 }] }] };
 const file = (groups: unknown[], extra: Record<string, unknown> = {}) => JSON.stringify({ schema: 'physivault.questions.create.v1',
     chapter_id: 'g10-ch3', import_id: 'dot-1', source_note: 'Câu do AI hỗ trợ biên soạn', groups, ...extra });
 const existingLesson: StudyLesson = { kind: 'study_lesson', id: 'L1', title: 'Câu bổ sung · Bài 27', grade: 10,
@@ -30,6 +36,29 @@ describe('new questions from JSON', () => {
             .toThrow('cần đủ 4 ý');
         expect(() => parseQuestionCreateFile(file([{ lesson_title: 'X', type: 'trac_nghiem', questions: [{ ...tn, extra: 1 }] }])))
             .toThrow('trường lạ: extra');
+    });
+
+    it('stores a written question with its parts, tables, figures and marking guide, worth 1.5 points', () => {
+        const group = (question: unknown) => file([{ lesson_title: 'Tự luận', type: 'written', questions: [question] }]);
+        const plan = planQuestionCreate([], parseQuestionCreateFile(group({ ...written, source_note: 'Dựa theo [1]. Câu do AI hỗ trợ biên soạn.' })), []);
+        expect(plan.groups[0]).toMatchObject({ type: 'written', newLesson: true, first: 1 });
+        const stored = readOutcomeQuestions(plan.blogs[0]).questions[0];
+        expect(stored).not.toHaveProperty('cognitive_level');
+        expect(stored).toMatchObject({ type: 'written', question_table: written.question_table, solution_images: [{ svg }], programme_row: 'g10-ch3-yc07b',
+            source_note: 'Dựa theo [1]. Câu do AI hỗ trợ biên soạn.' });
+        expect(stored.statements).toEqual(written.statements.map(part => ({ ...part, claim_latex: '', verdict: null, steps: [] })));
+
+        const [a, b] = written.statements;
+        const fails = (change: Record<string, unknown>, message: string) => expect(() => parseQuestionCreateFile(group({ ...written, ...change }))).toThrow(message);
+        fails({ statements: [a] }, 'tổng điểm hướng dẫn chấm là 0,5, cần 1,5');
+        fails({ statements: [a, { ...b, marking: [{ text: 'Thay số.', points: 0.3 }] }] }, 'ý b: hướng dẫn chấm cần các bước');
+        fails({ statements: [a, { ...b, spec_line: 'g10-ch3-26-H1' }] }, 'ý b: mức của dòng YCCĐ khác mức');
+        fails({ statements: [a, { ...b, spec_line: undefined }] }, 'ý b: thiếu dòng YCCĐ');
+        fails({ statements: [a, { ...b, label: 'c' }] }, 'ý b thiếu nội dung hoặc mức độ');
+        fails({ statements: [a, { ...b, table: { headers: ['x'], rows: [['1', '2']] } }] }, 'ý b: bảng số liệu không hợp lệ');
+        fails({ statements: [] }, 'cần từ 1 đến 4 ý');
+        fails({ cognitive_level: 3 }, 'ở từng ý');
+        fails({ programme_row: undefined, programme_match: undefined }, 'dòng chương trình');
     });
 
     it('stores the competency code of a question and of each statement, and rejects unknown codes', () => {

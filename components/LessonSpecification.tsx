@@ -4,10 +4,10 @@ import type { SelectedQuestionItem } from '../src/services/examLatexService';
 import { PHYSICS_10_CURRICULUM_SOURCE } from '../src/data/physics10Curriculum';
 import { competency, competencyLabel } from '../src/data/competencies';
 import { LESSON_LINES, type LessonLine } from '../src/data/lessonLines';
-import { COGNITIVE_LEVELS } from '../src/utils/cognitiveLevels';
-import { statementCountsLabel, trueFalseCounts, type MatrixAllocation, type StatementCounts } from '../src/utils/matrixPlan';
+import { COGNITIVE_LEVELS, hasParts, questionLevels } from '../src/utils/cognitiveLevels';
+import { statementCounts, statementCountsLabel, type MatrixAllocation } from '../src/utils/matrixPlan';
 import { LESSON_TYPE_LABELS, lessonIssues, lessonPool, lessonSelections, lessonStatus, lessonTotals, lessonUnits, suggestLessons,
-    type LessonPool, type LessonTopic, type LessonType, type LessonUnit } from '../src/utils/lessonSpec';
+    type LessonPool, type LessonTopic, type LessonType, type LessonUnit, type WholeType } from '../src/utils/lessonSpec';
 import type { MatrixCandidate } from './ExamMatrixBuilder';
 import { MatrixDialog, MatrixQuestionCard, MatrixSolutionDialog } from './MatrixQuestionCard';
 import MatrixExportDialog from './MatrixExportDialog';
@@ -18,10 +18,10 @@ const LEVELS = [1, 2, 3] as const;
 const levelTab = ['', 'aria-pressed:border-sky-600 aria-pressed:bg-sky-50 aria-pressed:text-sky-950',
     'aria-pressed:border-amber-600 aria-pressed:bg-amber-50 aria-pressed:text-amber-950',
     'aria-pressed:border-rose-600 aria-pressed:bg-rose-50 aria-pressed:text-rose-950'];
-const codeColor: Record<LessonType, string> = { trac_nghiem: 'bg-blue-50 text-blue-900', dung_sai: 'bg-violet-50 text-violet-900', tu_luan: 'bg-amber-50 text-amber-950' };
+const codeColor: Record<LessonType, string> = { trac_nghiem: 'bg-blue-50 text-blue-900', dung_sai: 'bg-violet-50 text-violet-900', tu_luan: 'bg-amber-50 text-amber-950', written: 'bg-emerald-50 text-emerald-950' };
 
-/** Mở chọn câu cho một dòng YCCĐ (hoặc các câu chưa khớp dòng nào, line = undefined) của một bài, ở một mức; level 0 là Đúng/Sai của bài. */
-type Open = { topic: LessonTopic; level: number; line?: LessonLine } | { topic: LessonTopic; kind: 'dung_sai' | 'tu_luan' };
+/** Mở chọn câu cho một dòng YCCĐ (hoặc các câu chưa khớp dòng nào, line = undefined) của một bài, ở một mức; hoặc mục Đúng/Sai, Trả lời ngắn, Tự luận của bài. */
+type Open = { topic: LessonTopic; level: number; line?: LessonLine } | { topic: LessonTopic; kind: 'dung_sai' | 'tu_luan' | 'written' };
 
 export default function LessonSpecification({ allocations, topics, candidates, onCompose, compact = false, scale }: {
     allocations: MatrixAllocation[];
@@ -46,9 +46,8 @@ export default function LessonSpecification({ allocations, topics, candidates, o
     const byId = pool.byId;
     const issues = lessonIssues(topics, chosen, byId);
     const { selections, codes } = lessonSelections(allocations, topics, chosen, byId);
-    const needOf = (topic: LessonTopic, type: LessonType) => type === 'dung_sai' ? topic.trueFalse : topic.need[type].reduce((a, b) => a + b, 0);
-    const types = (['trac_nghiem', 'dung_sai', 'tu_luan'] as const).filter(type => topics.some(topic => needOf(topic, type)));
-    const written = topics.reduce((sum, topic) => sum + topic.need.written.reduce((a, b) => a + b, 0), 0);
+    const needOf = (topic: LessonTopic, type: LessonType) => type === 'dung_sai' || type === 'written' ? topic.whole[type] : topic.need[type].reduce((a, b) => a + b, 0);
+    const types = (['trac_nghiem', 'dung_sai', 'tu_luan', 'written'] as const).filter(type => topics.some(topic => needOf(topic, type)));
     const unassigned = candidates.filter(candidate => candidate.chapterId && chapterIds.includes(candidate.chapterId) && !byId.has(candidate.item.id)).length;
     const code = (candidate: MatrixCandidate) => codes.get(candidate.item.id);
 
@@ -73,7 +72,7 @@ export default function LessonSpecification({ allocations, topics, candidates, o
         <section className="space-y-4 rounded-xl border border-stone-200 bg-white p-4 sm:p-5" aria-labelledby={id} data-tour="spec">
             {compact ? <h2 id={id} className="sr-only">Bản đặc tả theo bài</h2> : <header className="space-y-2">
                 <h2 id={id} className="text-lg font-bold">Bản đặc tả theo bài</h2>
-                <p className="max-w-3xl text-sm text-stone-600">Mỗi bài có yêu cầu cần đạt ở ba mức. Câu nào thuộc mức nào thì nằm ở mức đó. Trắc nghiệm: bấm vào bài, chọn mức, rồi bấm "Chọn câu" ở dòng yêu cầu. Đúng/Sai và Trả lời ngắn chọn trong mục riêng ở cuối mỗi bài.</p>
+                <p className="max-w-3xl text-sm text-stone-600">Mỗi bài có yêu cầu cần đạt ở ba mức. Câu nào thuộc mức nào thì nằm ở mức đó. Trắc nghiệm: bấm vào bài, chọn mức, rồi bấm "Chọn câu" ở dòng yêu cầu. Đúng/Sai, Trả lời ngắn và Tự luận chọn trong mục riêng ở cuối mỗi bài.</p>
                 <ol className="flex flex-wrap gap-2 text-sm">
                     {['Mở bài và chọn mức', 'Chọn câu theo từng dòng yêu cầu', 'Xuất ma trận và bản đặc tả'].map((step, index) =>
                         <li key={step} className="inline-flex items-center gap-2 rounded-full border border-stone-200 px-3 py-1">
@@ -135,8 +134,9 @@ export default function LessonSpecification({ allocations, topics, candidates, o
                                 <LevelTabs topic={topic} level={level} chosen={chosen} pool={pool} onSelect={value => setLevels(previous => ({ ...previous, [topic.key]: value }))} />
                                 <LineList topic={topic} level={level} chosen={chosen} pool={pool} code={code} onOpen={setOpen} />
                             </div>
-                            <TrueFalseRow topic={topic} chosen={chosen} pool={pool} code={code} onOpen={() => setOpen({ topic, kind: 'dung_sai' })} />
+                            <WholeRow type="dung_sai" topic={topic} chosen={chosen} pool={pool} code={code} onOpen={() => setOpen({ topic, kind: 'dung_sai' })} />
                             <ShortAnswerRow topic={topic} chosen={chosen} pool={pool} code={code} onOpen={() => setOpen({ topic, kind: 'tu_luan' })} />
+                            <WholeRow type="written" topic={topic} chosen={chosen} pool={pool} code={code} onOpen={() => setOpen({ topic, kind: 'written' })} />
                         </div>
                     </section>;
                 })}
@@ -153,7 +153,6 @@ export default function LessonSpecification({ allocations, topics, candidates, o
                 <li>Vế trích từ một câu YCCĐ dài được viết thành câu trọn, giữ nguyên chữ; chữ thêm vào để vế đủ nghĩa lấy từ chính câu YCCĐ đó.</li>
                 <li>Mức của câu, ý: nhắc lại là Nhận biết; định tính, không tính ra số là Thông hiểu; có tính toán ra số là Vận dụng.</li>
                 {unassigned > 0 && <li>{unassigned} câu của chương chưa gắn dòng YCCĐ theo bài hoặc nằm ngoài chương trình nên không hiện ở đây.</li>}
-                {written > 0 && <li>Ma trận có {written} câu tự luận; kho chưa có câu tự luận nên cần soạn riêng.</li>}
             </ul>}
 
             <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 pt-4">
@@ -167,8 +166,8 @@ export default function LessonSpecification({ allocations, topics, candidates, o
 
             {open && ('level' in open
                 ? <LinePicker open={open} chosen={chosen} pool={pool} code={code} onToggle={toggle} onClose={() => setOpen(undefined)} />
-                : open.kind === 'dung_sai'
-                    ? <TrueFalsePicker topic={open.topic} chosen={chosen} pool={pool} code={code} onToggle={toggle} onClose={() => setOpen(undefined)} />
+                : open.kind !== 'tu_luan'
+                    ? <WholePicker type={open.kind} topic={open.topic} chosen={chosen} pool={pool} code={code} onToggle={toggle} onClose={() => setOpen(undefined)} />
                     : <ShortAnswerPicker topic={open.topic} chosen={chosen} pool={pool} code={code} onToggle={toggle} onClose={() => setOpen(undefined)} />)}
         </section>
     );
@@ -178,11 +177,11 @@ function chosenUnits(units: readonly LessonUnit<MatrixCandidate>[] | undefined, 
     return (units ?? []).filter(unit => chosen.has(unit.candidate.item.id));
 }
 
-/** Dòng YCCĐ theo bài và mã năng lực của câu (Đúng/Sai: của từng ý), đúng như sẽ in ra bản đặc tả. */
+/** Dòng YCCĐ theo bài và mã năng lực của câu (Đúng/Sai, Tự luận: của từng ý), đúng như sẽ in ra bản đặc tả. */
 function Requirements({ candidate }: { candidate: MatrixCandidate }) {
     return <ul className="space-y-1">
         {lessonUnits(candidate).map(unit => <li key={unit.index} className="leading-snug">
-            {unit.label && <span className="font-semibold">{unit.label}) {COGNITIVE_LEVELS[unit.level]}: </span>}
+            {hasParts(candidate.item.type) && <span className="font-semibold">{unit.label && unit.label + ') '}{COGNITIVE_LEVELS[unit.level]}: </span>}
             {unit.line ? unit.line.text
                 : <span className="text-stone-500">chưa gắn dòng yêu cầu cần đạt</span>}
             {unit.competency && <span className="ml-1 whitespace-nowrap font-semibold" title={competency(unit.competency)?.text}>{competencyLabel(unit.competency)}</span>}
@@ -282,67 +281,76 @@ function ChoiceRow({ topic, chosen, pool, code, open, panelId, onToggle }: {
     </div>;
 }
 
-/** Dòng Đúng/Sai của bài: chọn nguyên câu, đủ số câu của ma trận. */
-function TrueFalseRow({ topic, chosen, pool, code, onOpen }: {
-    topic: LessonTopic; chosen: ReadonlySet<string>; pool: LessonPool<MatrixCandidate>;
+/** Dạng chọn nguyên câu: chữ trên màn hình và màu của mục. */
+const WHOLE: Record<WholeType, { name: string; band: string; badge: string }> = {
+    dung_sai: { name: 'Đúng/Sai', band: 'bg-violet-50/40', badge: 'bg-violet-50 text-violet-900' },
+    written: { name: 'Tự luận', band: 'bg-emerald-50/40', badge: 'bg-emerald-50 text-emerald-950' },
+};
+
+/** Dòng Đúng/Sai, Tự luận của bài: chọn nguyên câu, đủ số câu của ma trận. */
+function WholeRow({ type, topic, chosen, pool, code, onOpen }: {
+    type: WholeType; topic: LessonTopic; chosen: ReadonlySet<string>; pool: LessonPool<MatrixCandidate>;
     code: (candidate: MatrixCandidate) => string | undefined; onOpen: () => void;
 }) {
-    const all = trueFalseOf(pool, topic);
+    const need = topic.whole[type];
+    const { name, band } = WHOLE[type];
+    const all = wholeOf(pool, topic, type);
     const taken = all.filter(candidate => chosen.has(candidate.item.id));
-    if (!topic.trueFalse && !taken.length) return null;
-    return <div className="grid gap-2 border-t border-stone-200 bg-violet-50/40 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center">
+    if (!need && !taken.length) return null;
+    return <div className={'grid gap-2 border-t border-stone-200 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center ' + band}>
         <p className="text-sm">
-            <span className="font-bold">Đúng/Sai của bài</span>
-            <span className={'ml-2 tabular-nums ' + (taken.length && taken.length !== topic.trueFalse ? 'font-semibold text-amber-800' : 'text-stone-600')}>
-                đã chọn {taken.length}/{topic.trueFalse} câu</span>
-            <span className="block text-xs text-stone-600">Chọn nguyên câu. Các ý a, b, c, d tự nằm ở đúng mức và dòng yêu cầu trong bản đặc tả.</span>
+            <span className="font-bold">{name} của bài</span>
+            <span className={'ml-2 tabular-nums ' + (taken.length && taken.length !== need ? 'font-semibold text-amber-800' : 'text-stone-600')}>
+                đã chọn {taken.length}/{need} câu</span>
+            <span className="block text-xs text-stone-600">Chọn nguyên câu. Các ý của câu tự nằm ở đúng mức và dòng yêu cầu trong bản đặc tả.</span>
         </p>
         <span className="flex flex-wrap gap-1">{taken.map(candidate => <span key={candidate.item.id}
-            className={'rounded px-1.5 py-px font-mono text-[11px] font-semibold ' + codeColor.dung_sai}>{code(candidate) ?? '·'}</span>)}</span>
+            className={'rounded px-1.5 py-px font-mono text-[11px] font-semibold ' + codeColor[type]}>{code(candidate) ?? '·'}</span>)}</span>
         {all.length ? <button type="button" className={button} aria-haspopup="dialog" onClick={onOpen}>
-            Chọn câu Đúng/Sai <span className="font-normal text-stone-500">({all.length})</span></button>
+            Chọn câu {name} <span className="font-normal text-stone-500">({all.length})</span></button>
             : <span className="text-xs text-stone-500">kho chưa có câu</span>}
     </div>;
 }
 
-const trueFalseOf = (pool: LessonPool<MatrixCandidate>, topic: LessonTopic) => [...new Map((pool.units.get(topic.lesson.id) ?? [])
-    .filter(unit => unit.candidate.item.type === 'dung_sai').map(unit => [unit.candidate.item.id, unit.candidate])).values()];
+const wholeOf = (pool: LessonPool<MatrixCandidate>, topic: LessonTopic, type: WholeType) => [...new Map((pool.units.get(topic.lesson.id) ?? [])
+    .filter(unit => unit.candidate.item.type === type).map(unit => [unit.candidate.item.id, unit.candidate])).values()];
 
 const statusText = (status: ReturnType<typeof lessonStatus>) => !status.questions ? 'Bài chưa chọn câu · cần ' + status.needed + ' câu'
     : status.done ? 'Bài đã đủ câu theo ma trận'
     : [status.missing.length && 'Bài còn thiếu ' + status.missing.join(', '), status.over.length && 'Thừa ' + status.over.join(', ')].filter(Boolean).join(' · ');
 
-function TrueFalsePicker({ topic, chosen, pool, code, onToggle, onClose }: {
-    topic: LessonTopic; chosen: ReadonlySet<string>; pool: LessonPool<MatrixCandidate>;
+function WholePicker({ type, topic, chosen, pool, code, onToggle, onClose }: {
+    type: WholeType; topic: LessonTopic; chosen: ReadonlySet<string>; pool: LessonPool<MatrixCandidate>;
     code: (candidate: MatrixCandidate) => string | undefined; onToggle: (questionId: string) => void; onClose: () => void;
 }) {
     const [preview, setPreview] = useState<MatrixCandidate>();
     const status = lessonStatus(topic, chosen, pool.byId);
-    const taken = lessonTotals(topic.lesson.id, chosen, pool.byId).trueFalse;
-    const list = trueFalseOf(pool, topic).sort((a, b) => Number(chosen.has(b.item.id)) - Number(chosen.has(a.item.id)));
-    return <MatrixDialog title={topic.lesson.name.replace(/\..*$/, '') + ' · Đúng/Sai'} subtitle={topic.lesson.name + ' · chọn nguyên câu'} closeLabel="Đóng chọn câu" onClose={onClose}>
+    const { name, badge } = WHOLE[type];
+    const need = topic.whole[type];
+    const taken = lessonTotals(topic.lesson.id, chosen, pool.byId)[type];
+    const list = wholeOf(pool, topic, type).sort((a, b) => Number(chosen.has(b.item.id)) - Number(chosen.has(a.item.id)));
+    return <MatrixDialog title={topic.lesson.name.replace(/\..*$/, '') + ' · ' + name} subtitle={topic.lesson.name + ' · chọn nguyên câu'} closeLabel="Đóng chọn câu" onClose={onClose}>
         <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-3 rounded-lg border border-stone-200 bg-white p-3 text-sm">
-                <span className="font-semibold tabular-nums">Đã chọn {taken}/{topic.trueFalse} câu Đúng/Sai</span>
+                <span className="font-semibold tabular-nums">Đã chọn {taken}/{need} câu {name}</span>
                 <span className={!status.questions ? 'text-stone-600' : status.done ? 'text-emerald-800' : 'text-red-700'}>{statusText(status)}</span>
             </div>
-            <p className="text-xs text-stone-600">Nhãn tím ghi số ý ở từng mức của câu. Khi xuất, mỗi ý được ghi vào đúng mức và dòng yêu cầu của nó.</p>
+            <p className="text-xs text-stone-600">Nhãn màu ghi số ý ở từng mức của câu. Khi xuất, mỗi ý được ghi vào đúng mức và dòng yêu cầu của nó.</p>
             {list.length ? <div className="grid items-start gap-3 lg:grid-cols-2">
                 {list.map(candidate => {
-                    const counts = trueFalseCounts(candidate.item);
-                    const loose = lessonUnits(candidate).filter(unit => !unit.line).map(unit => unit.label);
+                    const loose = lessonUnits(candidate).filter(unit => !unit.line).map(unit => unit.label).join(', ');
                     return <MatrixQuestionCard key={candidate.item.id} candidate={candidate} score={0} evidence={[]} showOutcomes
                         selected={chosen.has(candidate.item.id)} used={false} requirements={<Requirements candidate={candidate} />}
-                        blockedLabel={chosen.has(candidate.item.id) || taken < topic.trueFalse ? undefined
-                            : topic.trueFalse ? 'Bài đã đủ ' + topic.trueFalse + ' câu Đúng/Sai' : 'Ma trận không cần câu Đúng/Sai'}
+                        blockedLabel={chosen.has(candidate.item.id) || taken < need ? undefined
+                            : need ? 'Bài đã đủ ' + need + ' câu ' + name : 'Ma trận không cần câu ' + name}
                         badges={<>
                             {code(candidate) && <span className="rounded bg-emerald-50 px-2 py-0.5 font-semibold text-emerald-900">{code(candidate)} trong đề</span>}
-                            {counts && <span className="rounded bg-violet-50 px-2 py-0.5 font-semibold text-violet-900">{statementCountsLabel(counts as StatementCounts)}</span>}
-                            {loose.length > 0 && <span className="rounded bg-orange-50 px-2 py-0.5 font-semibold text-orange-900">ý {loose.join(', ')} chưa gắn dòng yêu cầu</span>}
+                            <span className={'rounded px-2 py-0.5 font-semibold ' + badge}>{statementCountsLabel(statementCounts(questionLevels(candidate.item)))}</span>
+                            {loose && <span className="rounded bg-orange-50 px-2 py-0.5 font-semibold text-orange-900">ý {loose} chưa gắn dòng yêu cầu</span>}
                         </>}
                         onPreview={() => setPreview(candidate)} onChoose={() => onToggle(candidate.item.id)} />;
                 })}
-            </div> : <p className="rounded-lg border border-stone-200 bg-white p-4 text-sm text-stone-600">Kho chưa có câu Đúng/Sai của bài này.</p>}
+            </div> : <p className="rounded-lg border border-stone-200 bg-white p-4 text-sm text-stone-600">Kho chưa có câu {name} của bài này.</p>}
         </div>
         {preview && <MatrixSolutionDialog candidate={preview} onClose={() => setPreview(undefined)} />}
     </MatrixDialog>;

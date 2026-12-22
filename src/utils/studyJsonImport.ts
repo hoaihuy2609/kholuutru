@@ -1,4 +1,5 @@
 import type { StudyLesson, StudyQuestionType } from '../../types';
+import { hasParts } from './cognitiveLevels';
 import { isStudyQuestionType } from './studyLibrary';
 
 export function classifyImportedQuestion(raw: {
@@ -15,13 +16,14 @@ export function classifyImportedQuestion(raw: {
         ? raw.statements.filter(statement => typeof statement?.claim === 'string' && statement.claim.trim()).length
         : 0;
     if ((choiceCount && statementCount) || (type && ((choiceCount && type !== 'trac_nghiem')
-        || (statementCount && type !== 'dung_sai')))) {
+        || (statementCount && !hasParts(type))))) {
         return { issue: 'Loại câu và dữ liệu phương án hoặc mệnh đề đang mâu thuẫn.' };
     }
     if (type === 'trac_nghiem' || choiceCount) {
         return choiceCount === 4 && choices.slice(0, 4).every(choice => String(choice ?? '').trim())
             ? { type: 'trac_nghiem' } : { issue: 'Câu trắc nghiệm cần đủ bốn phương án.' };
     }
+    if (type === 'written') return statementCount ? { type } : { issue: 'Câu tự luận cần ít nhất một ý.' };
     if (type === 'dung_sai' || statementCount) {
         return statementCount === 4 ? { type: 'dung_sai' } : { issue: 'Câu Đúng/Sai cần đủ bốn mệnh đề.' };
     }

@@ -1,6 +1,6 @@
 import type { StudyQuestionType } from '../../types';
 import { cleanMatrixTitle, ENERGY_MATRIX_CHAPTER_ID, type EnergyMatrixTopic, type MatrixQuestionType } from './examMatrix';
-import { COGNITIVE_LEVELS, questionLevels, readCognitiveLevel } from './cognitiveLevels';
+import { COGNITIVE_LEVELS, hasParts, questionLevels, readCognitiveLevel } from './cognitiveLevels';
 import { topicLesson } from '../data/lessonLines';
 
 const LESSON_ENERGY_TOPIC: Record<number, EnergyMatrixTopic> = { 23: 'work', 24: 'power', 25: 'mechanical-energy', 26: 'mechanical-energy', 27: 'power' };
@@ -13,7 +13,7 @@ export interface MatrixAllocation {
     type: Exclude<MatrixQuestionType, ''>;
     level: number;
     count: number;
-    /** Điểm mỗi câu của ô này trên ma trận (Đúng/Sai không dùng: luôn 1 điểm). */
+    /** Điểm mỗi câu của ô này trên ma trận (không dùng cho Đúng/Sai: luôn 1 điểm, và Tự luận: theo hướng dẫn chấm). */
     points?: number;
 }
 
@@ -82,7 +82,7 @@ export function matrixPlanSlots(allocations: MatrixAllocation[]): MatrixPlanSlot
             id: key + ':q' + index,
             units: 1,
             label: 'Câu ' + ++numbers[entry.type],
-            canChoose: entry.type !== 'written',
+            canChoose: true,
         }));
     });
 }
@@ -93,7 +93,7 @@ export function statementCountsLabel(counts: StatementCounts) {
 
 export function matrixPlanLevelLabel(slot: MatrixPlanSlot) {
     if (slot.statementBudget) return 'ghép theo cả nội dung: ' + statementCountsLabel(slot.statementBudget);
-    return slot.type === 'dung_sai' ? 'nguyên câu, ý theo mức của câu' : COGNITIVE_LEVELS[readCognitiveLevel(slot.level)];
+    return hasParts(slot.type) ? 'nguyên câu, ý theo mức của câu' : COGNITIVE_LEVELS[readCognitiveLevel(slot.level)];
 }
 
 type PlanCandidate = {
@@ -112,6 +112,12 @@ export function trueFalseCounts(item: PlanCandidate['item']): StatementCounts | 
     return levels.every(level => level >= 1 && level <= 3) ? statementCounts(levels) : undefined;
 }
 
+/** Câu nhiều ý (Đúng/Sai, Tự luận) mà mọi ý đều đã có mức độ. */
+export function partsLeveled(item: PlanCandidate['item']) {
+    if (item.type === 'dung_sai') return !!trueFalseCounts(item);
+    return !!item.statements?.length && questionLevels(item).every(level => level >= 1 && level <= 3);
+}
+
 /**
  * Whether a question can fill the slot on its own: same chapter, content, format and level. For true-false,
  * the question's statements must fit the content's total; whether it still fits next to the other chosen
@@ -123,8 +129,8 @@ export function matchesMatrixPlanSlot(slot: MatrixPlanSlot, candidate: PlanCandi
     if (slot.statementBudget) {
         const counts = trueFalseCounts(candidate.item);
         if (!counts || !fitsCounts(slot.statementBudget, counts)) return false;
-    } else if (slot.type === 'dung_sai') {
-        if (!trueFalseCounts(candidate.item)) return false;
+    } else if (hasParts(slot.type)) {
+        if (!partsLeveled(candidate.item)) return false;
     } else if (readCognitiveLevel(slot.level) !== readCognitiveLevel(candidate.item.level)) return false;
     if (slot.chapterId === ENERGY_MATRIX_CHAPTER_ID) {
         // Bài SGK của ma trận theo bài; câu chưa biết bài thì so theo nội dung cũ chứa bài đó.

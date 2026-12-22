@@ -131,7 +131,7 @@ export default function ChapterOutcomeExchange({ chapter, onChanged }: {
             setPrepared(undefined); setAcceptSkipped(false); setPrepared(await exportChapterOutcomes(chapter.id));
           })}>Kiểm tra và chuẩn bị file</button>
           {prepared && <>
-            <div className="grid gap-2 sm:grid-cols-3">
+            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
               {STUDY_QUESTION_TYPES.map(type => <div key={type.value} className="rounded-lg bg-stone-50 p-3 text-sm">
                 <p>{type.label}</p><strong>{prepared.manifest.sources.filter(q => q.type === type.value).length} câu</strong>
               </div>)}
