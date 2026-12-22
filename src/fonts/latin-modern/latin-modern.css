@@ -1,0 +1,5 @@
+/* Latin Modern Roman 10 (GUST, bản 2.004) đổi sang woff2, giữ nguyên nét chữ. Giấy phép: GUST-FONT-LICENSE.txt. */
+@font-face { font-family: 'Latin Modern Roman'; font-weight: 400; font-style: normal; font-display: block; src: url('./lmroman10-regular.woff2') format('woff2'); }
+@font-face { font-family: 'Latin Modern Roman'; font-weight: 700; font-style: normal; font-display: block; src: url('./lmroman10-bold.woff2') format('woff2'); }
+@font-face { font-family: 'Latin Modern Roman'; font-weight: 400; font-style: italic; font-display: block; src: url('./lmroman10-italic.woff2') format('woff2'); }
+@font-face { font-family: 'Latin Modern Roman'; font-weight: 700; font-style: italic; font-display: block; src: url('./lmroman10-bolditalic.woff2') format('woff2'); }
