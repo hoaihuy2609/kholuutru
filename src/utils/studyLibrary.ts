@@ -2,14 +2,15 @@ import type { BlogPost, StudyQuestionGroup, StudyQuestionType, StudySection } fr
 
 export const STUDY_GRADES = [10, 11, 12];
 
+// Lớp 10 đánh số theo SGK Kết nối tri thức (Mở đầu là Chương I), nên số chương lệch với id: g10-ch3 là Chương IV.
 export const STUDY_CHAPTERS = [
-  { id: "g10-ch0", name: "MỞ ĐẦU. GIỚI THIỆU MÔN VẬT LÍ", grade: 10 },
-  { id: "g10-ch1", name: "CHƯƠNG I. ĐỘNG HỌC", grade: 10 },
-  { id: "g10-ch2", name: "CHƯƠNG II. ĐỘNG LỰC HỌC", grade: 10 },
-  { id: "g10-ch3", name: "CHƯƠNG III. NĂNG LƯỢNG, CÔNG, CÔNG SUẤT", grade: 10 },
-  { id: "g10-ch4", name: "CHƯƠNG IV. ĐỘNG LƯỢNG VÀ VA CHẠM", grade: 10 },
-  { id: "g10-ch5", name: "CHƯƠNG V. CHUYỂN ĐỘNG TRÒN", grade: 10 },
-  { id: "g10-ch6", name: "CHƯƠNG VI. BIẾN DẠNG CỦA VẬT RẮN & ÁP SUẤT", grade: 10 },
+  { id: "g10-ch0", name: "CHƯƠNG I. MỞ ĐẦU. GIỚI THIỆU MÔN VẬT LÍ", grade: 10 },
+  { id: "g10-ch1", name: "CHƯƠNG II. ĐỘNG HỌC", grade: 10 },
+  { id: "g10-ch2", name: "CHƯƠNG III. ĐỘNG LỰC HỌC", grade: 10 },
+  { id: "g10-ch3", name: "CHƯƠNG IV. NĂNG LƯỢNG, CÔNG, CÔNG SUẤT", grade: 10 },
+  { id: "g10-ch4", name: "CHƯƠNG V. ĐỘNG LƯỢNG VÀ VA CHẠM", grade: 10 },
+  { id: "g10-ch5", name: "CHƯƠNG VI. CHUYỂN ĐỘNG TRÒN", grade: 10 },
+  { id: "g10-ch6", name: "CHƯƠNG VII. BIẾN DẠNG CỦA VẬT RẮN & ÁP SUẤT", grade: 10 },
   { id: "g11-ch1", name: "CHƯƠNG I. DAO ĐỘNG", grade: 11 },
   { id: "g11-ch2", name: "CHƯƠNG II. SÓNG", grade: 11 },
   { id: "g11-ch3", name: "CHƯƠNG III. ĐIỆN TRƯỜNG", grade: 11 },

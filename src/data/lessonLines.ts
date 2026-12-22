@@ -1,5 +1,5 @@
 /**
- * Bản đặc tả chương III (Năng lượng, công, công suất) theo bài SGK Kết nối tri thức × 3 mức × dòng yêu cầu cần đạt.
+ * Bản đặc tả chương IV (Năng lượng, công, công suất) theo bài SGK Kết nối tri thức × 3 mức × dòng yêu cầu cần đạt.
  *
  * Mỗi bài có các dòng YCCĐ ở từng mức Biết, Hiểu, Vận dụng. Câu chữ là nguyên văn mục tiêu bài học trong SGV Vật lí 10
  * (Kết nối tri thức) hoặc vế nguyên văn YCCĐ của Chương trình GDPT 2018 (Thông tư 32), kể cả YCCĐ chương trước mà ý hỗ trợ

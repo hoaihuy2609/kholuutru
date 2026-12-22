@@ -2,7 +2,7 @@ import { normalizeMatrixText } from '../utils/examMatrix';
 import { curriculumRequirements, type CurriculumRequirement } from './physics10Curriculum';
 
 // Bài học theo SGK Vật lí 10 – Kết nối tri thức với cuộc sống (mục lục do người dùng cung cấp).
-// Chương SGK lệch kho một chương: SGK xếp Mở đầu là Chương I, kho xếp Mở đầu riêng (g10-ch0).
+// Mã chương của kho lệch số chương SGK một đơn vị: Mở đầu là Chương I trong SGK, là g10-ch0 trong kho.
 // `requirements`: mã YCCĐ của chương trình mà bài đó dạy. Đây là đối chiếu của tác giả, cần giáo viên thẩm định.
 
 export interface TextbookLesson {

@@ -29,7 +29,7 @@ export const readProgrammeMatch = (value: unknown): ProgrammeMatch | undefined =
 
 type RowSpec = [number, (1 | 2 | 3)[], string?, ('a' | 'b')?];
 
-/** Chương III. Năng lượng, công, công suất: 10 YCCĐ, tách YCCĐ 3, 5, 7, 10 thành a (nêu) và b (vận dụng). */
+/** Chương IV. Năng lượng, công, công suất: 10 YCCĐ, tách YCCĐ 3, 5, 7, 10 thành a (nêu) và b (vận dụng). */
 const CHAPTER_ROWS: Record<string, { topics: Record<string, string>; rows: RowSpec[] }> = {
     'g10-ch3': {
         topics: { 'Công và năng lượng': 'work', 'Động năng và thế năng': 'mechanical-energy', 'Công suất và hiệu suất': 'power' },

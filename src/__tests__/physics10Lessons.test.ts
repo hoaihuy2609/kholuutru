@@ -1,11 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { PHYSICS_10_REQUIREMENTS } from '../data/physics10Curriculum';
 import { lessonRequirements, PHYSICS_10_LESSONS, textbookLessonFor, textbookLessons } from '../data/physics10Lessons';
+import { STUDY_CHAPTERS } from '../utils/studyLibrary';
 
 describe('physics 10 textbook lessons', () => {
     it('lists the 34 KNTT lessons in order and links only to known requirements', () => {
         expect(PHYSICS_10_LESSONS.map(lesson => lesson.number)).toEqual(Array.from({ length: 34 }, (_, index) => index + 1));
         for (const lesson of PHYSICS_10_LESSONS) expect(lessonRequirements(lesson)).toHaveLength(lesson.requirements.length);
+    });
+
+    it('numbers the grade 10 chapters of the question bank like the textbook', () => {
+        const number = (name: string) => /^chương ([ivx]+)\./i.exec(name)?.[1].toUpperCase();
+        const chapters = STUDY_CHAPTERS.filter(chapter => chapter.grade === 10);
+        expect(chapters.map(chapter => number(chapter.name))).toEqual(['I', 'II', 'III', 'IV', 'V', 'VI', 'VII']);
+        for (const chapter of chapters) expect(number(chapter.name)).toBe(number(textbookLessons(chapter.id)[0].textbookChapter));
     });
 
     it('teaches every programme requirement in at least one lesson', () => {

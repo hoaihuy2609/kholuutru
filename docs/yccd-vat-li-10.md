@@ -7,7 +7,7 @@ Tài liệu này sinh từ `src/data/physics10Curriculum.ts`. Mỗi yêu cầu g
 ## Ghi chú đối chiếu
 
 - Tổng cộng 69 yêu cầu cần đạt (phần nội dung cốt lõi, không gồm chuyên đề học tập).
-- Chủ đề "Khối lượng riêng, áp suất chất lỏng" thuộc mạch Động lực học trong chương trình, nhưng được xếp vào chương VI của kho cho khớp sách Kết nối tri thức.
+- Chủ đề "Khối lượng riêng, áp suất chất lỏng" thuộc mạch Động lực học trong chương trình, nhưng được xếp vào chương VII của kho cho khớp sách Kết nối tri thức.
 - Khi trích từ PDF, số mũ trong a = rω², a = v²/r, F = mrω², F = mv²/r bị mất và đã được khôi phục.
 - Bảng đối chiếu bài SGK với YCCĐ do tác giả lập, cần giáo viên thẩm định trước khi dùng làm căn cứ.
 - Cụm "ở trong trong nước" (YCCĐ về lực nâng) có trong văn bản gốc, được giữ nguyên.
