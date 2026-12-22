@@ -1,6 +1,6 @@
 import katex from 'katex';
 import katexStyles from 'katex/dist/katex.min.css?inline';
-import { COMPETENCY_GROUPS, COMPETENCY_SOURCE, competency, competencyLabel, uniqueCompetencies } from '../data/competencies';
+import { COMPETENCY_GROUPS, COMPETENCY_SOURCE, COMPETENCY_SUMMARY_TITLE, competency, competencyLabel, uniqueCompetencies } from '../data/competencies';
 import { hasParts } from './cognitiveLevels';
 import { matrixSpecificationRows, type MatrixExportDocument, type MatrixExportType } from './matrixExport';
 
@@ -120,6 +120,18 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
     const codeColumns = [codeGroup(1), codeGroup(2) + codeGroup(3)].filter(Boolean);
     const competencyNote = usedCodes.length ? `<div class="parts-note"><p>Mã trong ngoặc vuông dưới số câu/ý là thành tố năng lực vật lí (theo ${escape(COMPETENCY_SOURCE)}):</p>
             <div class="codes${codeColumns.length > 1 ? ' two' : ''}">${codeColumns.map(column => `<div>${column}</div>`).join('')}</div></div>` : '';
+    // Đề đánh giá mỗi thành tố năng lực bằng bao nhiêu câu/ý và bao nhiêu điểm. Thành tố chưa có câu nào vẫn ghi một dòng.
+    const summaryRow = (label: string, codes: string[], rowUnits: typeof units) => `<tr${rowUnits.length ? '' : ' class="missing"'}><th class="left">${escape(label)}</th>
+                <td>${codes.map(code => escape(competencyLabel(code))).join(', ') || '-'}</td>
+                ${formats.map(({ type }) => `<td>${rowUnits.filter(unit => unit.type === type).length || '-'}</td>`).join('')}
+                <td>${rowUnits.length}</td><td>${n(sum(rowUnits.map(unit => unit.points)))}</td><td>${percent(sum(rowUnits.map(unit => unit.points)))}</td></tr>`;
+    const untagged = units.filter(unit => !competency(unit.competency));
+    const competencySummary = usedCodes.length ? `<div class="competency-summary"><h3>${escape(COMPETENCY_SUMMARY_TITLE)}</h3>
+            <table><colgroup><col style="width:33%"><col style="width:17%">${formats.map(() => `<col style="width:${26 / formats.length}%">`).join('')}<col style="width:8%"><col style="width:8%"><col style="width:8%"></colgroup>
+            <thead><tr><th>Thành tố năng lực vật lí</th><th>Mã có trong đề</th>${formats.map(({ type, label }) => `<th class="type-head ${colors[type]}">${text(label)}</th>`).join('')}<th>Tổng số<br>câu/ý</th><th>Điểm</th><th>Tỷ lệ %<br>điểm</th></tr></thead>
+            <tbody>${([1, 2, 3] as const).map(group => summaryRow(`${group}. ${COMPETENCY_GROUPS[group]}`, usedCodes.filter(code => competency(code)!.group === group),
+                units.filter(unit => competency(unit.competency)?.group === group))).join('')}${untagged.length ? summaryRow('Chưa gắn mã năng lực', [], untagged) : ''}</tbody>
+            <tbody class="totals"><tr><th colspan="2" class="left">Tổng</th>${formats.map(({ type }) => `<td>${units.filter(unit => unit.type === type).length}</td>`).join('')}<td>${units.length}</td><td>${n(document.totalScore)}</td><td>${percent(document.totalScore)}</td></tr></tbody></table></div>` : '';
     const body = `<header class="document-header">
             ${settings.school.trim() ? `<p class="school">${text(settings.school)}</p>` : ''}
             <h1>MA TRẬN VÀ BẢN ĐẶC TẢ<br>${text(settings.title)}</h1>
@@ -146,7 +158,7 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
             ${formats.map(() => `<col style="width:${countWidth}%">`).join('')}${formats.map(() => `<col style="width:${referenceWidth}%">`).join('')}</colgroup>
             <thead><tr><th rowspan="2">STT</th><th rowspan="2">Nội dung/<br>đơn vị kiến thức</th><th rowspan="2">Mức độ đánh giá / Yêu cầu cần đạt</th><th colspan="${formats.length}">Số câu/ý${usedCodes.length ? ' [năng lực]' : ''}</th><th colspan="${formats.length}">Mã câu/ý trong đề</th></tr>
             <tr>${[0, 1].map(() => formats.map(({ type, label }) => `<th class="type-head ${colors[type]}">${text(label)}</th>`).join('')).join('')}</tr></thead>
-            <tbody>${specification.join('')}</tbody><tbody class="totals"><tr><th colspan="3" class="left">Tổng số câu/ý</th>${formats.map(({ type }) => `<td>${units.filter(unit => unit.type === type).length}</td>`).join('')}<td colspan="${formats.length}">${document.questionCount} câu / ${document.unitCount} câu, ý</td></tr></tbody></table>
+            <tbody>${specification.join('')}</tbody><tbody class="totals"><tr><th colspan="3" class="left">Tổng số câu/ý</th>${formats.map(({ type }) => `<td>${units.filter(unit => unit.type === type).length}</td>`).join('')}<td colspan="${formats.length}">${document.questionCount} câu / ${document.unitCount} câu, ý</td></tr></tbody></table>${competencySummary}
             <p class="parts-note">Mã câu/ý đánh số theo từng phần của đề: ${formats.map(({ part, label }) => 'Phần ' + part + ' – ' + text(label)).join('; ')}.</p>${competencyNote}
         </section>`;
     return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>${escape(settings.title)} - Ma trận và đặc tả${draft ? ' - Bản nháp' : ''}</title><style>
@@ -181,6 +193,9 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
         td.outcome { line-height: 1.3; text-align: justify; }
         .type-head { font-style: italic; font-weight: normal; }
         .parts-note { font-size: 9.5pt; margin-top: 2mm; break-inside: avoid; }
+        .competency-summary { margin-top: 3mm; break-inside: avoid; }
+        .competency-summary h3 { margin: 0 0 1.5mm; font-size: 11pt; }
+        .competency-summary .missing { background: #fff7ed; }
         .codes.two { display: grid; grid-template-columns: 1fr 1fr; column-gap: 8mm; }
         .codes dl { display: grid; grid-template-columns: 8mm 1fr; row-gap: .3mm; margin: .3mm 0 1mm; }
         .codes dd { margin: 0; text-align: justify; }
@@ -266,8 +281,8 @@ export function paginateSpecification(doc: Document) {
         const inTopic = left > 0;
         if (inTopic) left--;
         const height = heightOf(row);
-        // Hàng tên chương, hàng tên mức đi liền với hàng ngay sau nó.
-        if (glued) {
+        // Hàng tên chương, hàng tên mức đi liền với hàng ngay sau nó; hàng tổng đi liền với YCCĐ cuối.
+        if (glued || (blocks.length && row.matches('.totals > tr'))) {
             const block = blocks[blocks.length - 1];
             block.rows.push(row);
             block.height += height;
@@ -295,8 +310,8 @@ export function paginateSpecification(doc: Document) {
             const { topic } = block;
             const opens = topic !== undefined && (index === 0 || pageBlocks[index - 1].topic !== topic);
             const span = opens ? pageBlocks.filter(other => other.topic === topic)
-                .reduce((total, other) => total + other.rows.filter(row => !row.matches('.chapter-band')).length, 0) : 0;
-            block.rows.forEach(row => {
+                .reduce((total, other) => total + other.rows.filter(row => !row.matches('.chapter-band, .totals > tr')).length, 0) : 0;
+            const copies = block.rows.map(row => {
                 if (!body || row.parentElement !== source) {
                     source = row.parentElement;
                     body = source!.cloneNode(false) as HTMLElement;
@@ -305,10 +320,10 @@ export function paginateSpecification(doc: Document) {
                 const copy = row.cloneNode(true) as HTMLTableRowElement;
                 copy.querySelectorAll(':scope > .topic').forEach(cell => cell.remove());
                 body.append(copy);
+                return copy;
             });
             if (!opens) return;
-            const target = [...body!.querySelectorAll<HTMLTableRowElement>(':scope > tr')].slice(-block.rows.length).find(row => !row.matches('.chapter-band'))!;
-            target.prepend(...frames[topic].map(cell => {
+            copies.find(row => !row.matches('.chapter-band'))!.prepend(...frames[topic].map(cell => {
                 const copy = cell.cloneNode(true) as HTMLTableCellElement;
                 copy.rowSpan = span;
                 return copy;
