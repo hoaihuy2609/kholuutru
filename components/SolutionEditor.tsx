@@ -8,7 +8,9 @@ import { supabase } from "../src/lib/supabase";
 import { useUIStore } from "../src/stores/useUIStore";
 import { SolutionStep as Step, SolutionStatement as Statement, StudyLesson, StudyQuestionGroup, StudyQuestionType } from '../types';
 import { isStudyQuestionGroup, isStudyQuestionType, STUDY_QUESTION_GROUPS, STUDY_QUESTION_TYPES, supportsStudyGroups } from '../src/utils/studyLibrary';
-import { COGNITIVE_LEVELS, readCognitiveLevel } from '../src/utils/cognitiveLevels';
+import { COGNITIVE_LEVELS, hasParts, readCognitiveLevel } from '../src/utils/cognitiveLevels';
+import { readMarking } from '../src/utils/writtenQuestion';
+import WrittenPartsEditor, { emptyWrittenPart, writtenParts } from './WrittenPartsEditor';
 import { readQuestionTags, readUnitTags, savedQuestionTags, type QuestionTags } from '../src/utils/questionTags';
 import { classifyImportedQuestion, matchingStudyImportLessons } from '../src/utils/studyJsonImport';
 import type { saveStudyQuestionImport } from '../src/services/blogService';
@@ -100,7 +102,7 @@ interface Question {
   questionImages?: EditableStudyImage[];
   solutionImages?: EditableStudyImage[];
   steps: Step[];           // backward compat
-  statements: Statement[]; // dùng khi type === 'dung_sai'
+  statements: Statement[]; // dùng khi type === 'dung_sai' hoặc 'written' (các ý kèm hướng dẫn chấm)
   choices: string[];       // dùng khi type === 'trac_nghiem' (A/B/C/D)
   correctChoice: string;   // 'A' | 'B' | 'C' | 'D'
   solutionSteps: Step[];   // backward compat
@@ -147,6 +149,14 @@ const emptyStatement = (label: 'a' | 'b' | 'c' | 'd'): Statement => ({
   steps: [emptyStep()],
 });
 
+/** Các ý khi đổi loại câu: Đúng/Sai luôn đủ bốn mệnh đề, Tự luận có ít nhất một ý; nội dung đã nhập được giữ. */
+const statementsFor = (type: StudyQuestionType, statements: Statement[], level = 0): Statement[] => {
+  if (type !== 'written') return STMT_LABELS.map((label, index) => ({ ...emptyStatement(label), cognitive_level: level, ...statements[index], label }));
+  const parts = statements.filter(part => part.claim.trim() || part.marking?.length)
+    .map(part => ({ ...part, marking: part.marking?.length ? part.marking : emptyWrittenPart().marking }));
+  return parts.length ? parts : [emptyWrittenPart(level)];
+};
+
 const emptyQuestion = (type: StudyQuestionType = 'tu_luan', group?: StudyQuestionGroup): Question => ({
   cognitiveLevel: 0,
   questionNo: "",
@@ -157,7 +167,7 @@ const emptyQuestion = (type: StudyQuestionType = 'tu_luan', group?: StudyQuestio
   groups: group && supportsStudyGroups(type) ? [group] : [],
   solution: "",
   steps: [emptyStep()],
-  statements: STMT_LABELS.map(emptyStatement),
+  statements: statementsFor(type, []),
   choices: ['', '', '', ''],
   correctChoice: '',
   solutionSteps: [emptyStep()],
@@ -193,12 +203,21 @@ const normalizeQuestion = (q: any, fallbackLevel = 0): Question => {
   const rawType = (q.type || '').toString().toLowerCase();
   if (rawType === 'dung_sai' || rawType === 'true_false') {
     qType = 'dung_sai';
+  } else if (rawType === 'written') {
+    qType = 'written';
   } else if (rawType === 'trac_nghiem' || rawType === 'multiple_choice' || (Array.isArray(q.choices) && q.choices.some((c: any) => Boolean(c)))) {
     qType = 'trac_nghiem';
   }
 
   // Chuẩn hóa 4 mệnh đề đúng sai
-  const normalizedStatements: Statement[] = Array.isArray(q.statements) && q.statements.length > 0
+  const normalizedStatements: Statement[] = qType === 'written'
+    ? statementsFor('written', (Array.isArray(q.statements) ? q.statements : []).filter(Boolean).map((part: any) => ({
+        ...readUnitTags(part),
+        cognitive_level: readCognitiveLevel(part.cognitive_level),
+        label: 'a', claim: part.claim || '', claim_latex: '', verdict: null, steps: [],
+        marking: readMarking(part.marking), table: normalizeQuestionTable(part.table),
+      })))
+    : Array.isArray(q.statements) && q.statements.length > 0
     ? STMT_LABELS.map((lbl, idx) => {
         const st = q.statements[idx] || q.statements.find((s: any) => s.label?.toLowerCase() === lbl);
         if (!st) return emptyStatement(lbl);
@@ -256,7 +275,7 @@ function serializeQuestion(q: Question, questionNo: string) {
     question_table: q.questionTable,
     question_latex: q.qFormula,
     type:           q.type,
-    ...(q.type !== 'dung_sai' ? { cognitive_level: q.cognitiveLevel } : {}),
+    ...(!hasParts(q.type) ? { cognitive_level: q.cognitiveLevel } : {}),
     ...(outcomes.length ? { learning_outcomes: outcomes } : {}),
     ...(q.matrixTopic ? { matrix_topic: q.matrixTopic } : {}),
     ...savedQuestionTags(q.tags, q.type),
@@ -273,8 +292,8 @@ function serializeQuestion(q: Question, questionNo: string) {
     pdf_source:     q.pdfSource,
     // Tự luận: lưu cả solution và steps tương thích
     steps:         q.type === 'tu_luan'    ? (q.solution ? [{ title: '', text: q.solution, formula: '', formula2: '' }] : q.steps) : [],
-    // Đúng/sai: lưu statements
-    statements:    q.type === 'dung_sai'   ? q.statements    : [],
+    // Đúng/sai: lưu statements; Tự luận: các ý kèm hướng dẫn chấm
+    statements:    q.type === 'dung_sai'   ? q.statements    : q.type === 'written' ? writtenParts(q.statements) : [],
     // Trắc nghiệm: lưu choices + correctChoice + solutionSteps
     choices:       q.type === 'trac_nghiem' ? q.choices       : [],
     correctChoice: q.type === 'trac_nghiem' ? q.correctChoice : '',
@@ -671,7 +690,7 @@ export default function SolutionEditor({
   const [questions,  setQuestions]  = useState<Question[]>(() => [{
     ...emptyQuestion(matrixDraft?.type ?? studyQuestionType, initialQuestionGroup),
     cognitiveLevel: readCognitiveLevel(matrixDraft?.level),
-    statements: STMT_LABELS.map(label => ({ ...emptyStatement(label), cognitive_level: readCognitiveLevel(matrixDraft?.level) })),
+    statements: statementsFor(matrixDraft?.type ?? studyQuestionType ?? 'tu_luan', [], readCognitiveLevel(matrixDraft?.level)),
     outcomeText: matrixDraft?.outcomes.join('\n') ?? '',
   }]);
   const [activeQIdx, setActiveQIdx] = useState(0);
@@ -804,7 +823,8 @@ export default function SolutionEditor({
   }) : [];
   const incompleteImport = jsonReview.some(({ type, question }) => !type
     || (type === 'trac_nghiem' && question.choices.some(choice => !choice.trim()))
-    || (type === 'dung_sai' && question.statements.some(statement => !statement.claim.trim())));
+    || (type === 'dung_sai' && question.statements.some(statement => !statement.claim.trim()))
+    || (type === 'written' && !writtenParts(question.statements).length));
   const ambiguousDestination = importTargets.some(target => target.candidates.length > 1 && !target.lessonId);
 
   const closeJsonImport = () => {
@@ -1491,7 +1511,7 @@ export default function SolutionEditor({
 
               {/* Info câu đang active */}
               <div className="space-y-4">
-                {/* Loại câu hỏi — 3 nút */}
+                {/* Loại câu hỏi */}
                 <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-stone-200 bg-stone-50 px-3 py-2">
                   <span className="text-sm font-semibold text-stone-700">Loại câu hỏi</span>
                   <div className="flex flex-wrap gap-1.5">
@@ -1499,9 +1519,10 @@ export default function SolutionEditor({
                       { val: 'tu_luan', label: 'Trả lời ngắn' },
                       { val: 'dung_sai', label: 'Đúng / Sai' },
                       { val: 'trac_nghiem', label: 'Trắc nghiệm' },
+                      { val: 'written', label: 'Tự luận' },
                     ] as const).filter(opt => !matrixDraft || opt.val === matrixDraft.type).map(opt => (
                       <button key={opt.val} type="button" aria-pressed={activeQuestion.type === opt.val}
-                        onClick={() => updateQ('type', opt.val)}
+                        onClick={() => updateQuestion({ type: opt.val, statements: statementsFor(opt.val, activeQuestion.statements) })}
                         className={'min-h-8 rounded-md border px-2.5 text-xs font-semibold transition-colors '
                           + (activeQuestion.type === opt.val ? 'border-amber-300 bg-amber-100 text-amber-950' : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-100')}>
                         {opt.label}
@@ -1576,8 +1597,8 @@ export default function SolutionEditor({
                     {savedOutcomes.map(outcome => <option key={outcome}>{outcome}</option>)}
                   </select>}
                 </div>}
-                {activeQuestion.type === 'dung_sai'
-                  ? <p className="text-xs text-stone-600">Chọn mức độ riêng tại từng mệnh đề a, b, c, d.</p>
+                {hasParts(activeQuestion.type)
+                  ? <p className="text-xs text-stone-600">{activeQuestion.type === 'dung_sai' ? 'Chọn mức độ riêng tại từng mệnh đề a, b, c, d.' : 'Chọn mức độ riêng tại từng ý.'}</p>
                   : levelControl}
                 <div>
                   <label className="mb-1.5 block text-sm font-semibold text-stone-800">Mô tả đề bài</label>
@@ -1706,7 +1727,7 @@ export default function SolutionEditor({
             </div>
           </div>
 
-          {/* ── TỰ LUẬN: Lời giải chi tiết (1 ô duy nhất) ── */}
+          {/* ── TRẢ LỜI NGẮN: Lời giải chi tiết (1 ô duy nhất) ── */}
           {activeQuestion.type === 'tu_luan' && (
             <div className="space-y-3 rounded-xl border border-stone-200 bg-white p-3.5 shadow-sm sm:p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1727,6 +1748,13 @@ export default function SolutionEditor({
                 />
               </div>
             </div>
+          )}
+
+          {/* ── TỰ LUẬN: các ý kèm hướng dẫn chấm ── */}
+          {activeQuestion.type === 'written' && (
+            <WrittenPartsEditor title={activeNumber} parts={activeQuestion.statements} solution={activeQuestion.solution}
+              onParts={statements => updateQuestion({ statements })} onSolution={text => updateQ('solution', text)}
+              onFocus={(fieldId, element) => trackFocus(fieldId + '-' + activeQIdx, element)} />
           )}
 
           {/* ── ĐÚNG/SAI: 4 mệnh đề riêng + 1 ô giải chung ── */}
@@ -2084,7 +2112,7 @@ export default function SolutionEditor({
                               Quay lại JSON để bổ sung {missingChoices ? 'đủ bốn phương án' : 'đủ bốn mệnh đề'}.
                             </p>}
                             {type && ((type !== 'trac_nghiem' && question.choices.some(choice => choice.trim()))
-                              || (type !== 'dung_sai' && question.statements.some(statement => statement.claim.trim()))) && (
+                              || (!hasParts(type) && question.statements.some(statement => statement.claim.trim()))) && (
                               <p className="mt-1 text-xs text-amber-900">Phương án hoặc mệnh đề không thuộc loại đã chọn sẽ bị bỏ khi lưu.</p>
                             )}
                           </div>

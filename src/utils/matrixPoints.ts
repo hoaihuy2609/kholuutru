@@ -1,22 +1,28 @@
+import { WRITTEN_POINTS } from './writtenQuestion';
+
 /**
- * Điểm mỗi câu theo từng ô (dạng × mức) của ma trận. Mỗi câu Đúng/Sai 1 điểm (quy định của Bộ GD&ĐT);
- * thang điểm còn lại chia cho các dạng khác thành số tròn 0,25, mỗi ô một mức điểm. Phần dư được cộng thêm
+ * Điểm mỗi câu theo từng ô (dạng × mức) của ma trận. Mỗi câu Đúng/Sai 1 điểm (quy định của Bộ GD&ĐT), mỗi câu Tự luận
+ * 1,5 điểm (tổng hướng dẫn chấm của câu); thang điểm còn lại chia cho các dạng khác thành số tròn 0,25, mỗi ô một mức điểm. Phần dư được cộng thêm
  * từng 0,25 cho cả ô, ưu tiên ô Vận dụng rồi Thông hiểu, sao cho tổng sát thang điểm nhất mà không vượt.
  */
 
 export const TRUE_FALSE_POINTS = 1;
 export const POINT_STEP = 0.25;
 
+/** Điểm mỗi câu của dạng có điểm cố định; undefined với dạng chia theo thang điểm. */
+export const fixedPoints = (type: string) =>
+    type === 'dung_sai' ? TRUE_FALSE_POINTS : type === 'written' ? WRITTEN_POINTS : undefined;
+
 export interface PointColumn { key: string; type: string; level: number; count: number }
 
 const round = (value: number) => Math.round(value * 10000) / 10000;
 
 export function splitColumnPoints(columns: readonly PointColumn[], scale: number): Record<string, number> {
-    const others = columns.filter(column => column.type !== 'dung_sai' && column.count > 0);
-    const trueFalse = columns.filter(column => column.type === 'dung_sai').reduce((sum, column) => sum + column.count, 0);
+    const others = columns.filter(column => fixedPoints(column.type) === undefined && column.count > 0);
+    const fixed = columns.reduce((sum, column) => sum + column.count * (fixedPoints(column.type) ?? 0), 0);
     const questions = others.reduce((sum, column) => sum + column.count, 0);
     if (!questions) return {};
-    const remaining = scale - trueFalse * TRUE_FALSE_POINTS;
+    const remaining = scale - fixed;
     const base = Math.max(POINT_STEP, Math.floor(remaining / questions / POINT_STEP + 1e-9) * POINT_STEP);
     const steps = Math.max(0, Math.floor((remaining - base * questions) / POINT_STEP + 1e-9));
     // Chọn số bước 0,25 cộng thêm cho mỗi ô: tổng bước (tính theo số câu) lớn nhất không vượt `steps`,

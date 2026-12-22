@@ -4,6 +4,7 @@ import renderMathInElement from 'katex/contrib/auto-render';
 import katexStyles from 'katex/dist/katex.min.css?inline';
 import { normalizeQuestionImageWidth } from '../utils/questionImage';
 import type { QuestionTableData } from '../utils/questionTable';
+import { markingRows, partLabel, partTable, pointText, writtenPoints } from '../utils/writtenQuestion';
 import { layoutStudySolutionImages, studyImageParts, studyImageSrc, studyQuestionIllustrations, type StudyImage } from '../utils/studyImages';
 
 export interface ExamStyleConfig {
@@ -49,6 +50,9 @@ export interface ExamStyleConfig {
   trueFalseNote: string;
   shortAnswerTitle: string;
   shortAnswerNote: string;
+  /** Phần IV (câu tự luận `written`); essayTitle, essayNote là tên cũ của Phần III. */
+  writtenTitle: string;
+  writtenNote: string;
   essayTitle: string;
   essayNote: string;
 }
@@ -89,6 +93,8 @@ export const DEFAULT_EXAM_STYLE: ExamStyleConfig = {
   trueFalseNote: 'Thí sinh trả lời từ câu 1 đến câu n. Trong mỗi ý a), b), c), d) ở mỗi câu, thí sinh chọn đúng hoặc sai.',
   shortAnswerTitle: 'PHẦN III. CÂU TRẮC NGHIỆM TRẢ LỜI NGẮN',
   shortAnswerNote: 'Thí sinh trả lời từ câu 1 đến câu n. Mỗi câu hỏi thí sinh điền kết quả vào ô tương ứng.',
+  writtenTitle: 'PHẦN IV. TỰ LUẬN',
+  writtenNote: 'Thí sinh trình bày lời giải từ câu 1 đến câu n.',
   essayTitle: 'PHẦN III. CÂU TRẮC NGHIỆM TRẢ LỜI NGẮN',
   essayNote: 'Thí sinh trả lời từ câu 1 đến câu n. Mỗi câu hỏi thí sinh điền kết quả vào ô tương ứng.',
 };
@@ -106,13 +112,15 @@ export interface SelectedQuestionItem {
   qText: string;
   questionTable?: QuestionTableData;
   qFormula?: string;
-  type: 'trac_nghiem' | 'dung_sai' | 'tu_luan';
+  type: 'trac_nghiem' | 'dung_sai' | 'tu_luan' | 'written';
   solution?: string;
   questionImages?: StudyImage[];
   solutionImages?: StudyImage[];
   choices?: string[];
   correctChoice?: string;
-  statements?: Array<{ label: string; claim: string; verdict?: boolean | null; steps?: any[]; cognitive_level?: number }>;
+  /** Các ý của câu Đúng/Sai, Tự luận; `marking` là hướng dẫn chấm của ý tự luận. */
+  statements?: Array<{ label: string; claim: string; verdict?: boolean | null; steps?: any[]; cognitive_level?: number;
+    marking?: { text: string; points: number }[]; table?: QuestionTableData }>;
   solutionSteps?: Array<{ title?: string; text?: string; formula?: string; formula2?: string }>;
   steps?: Array<{ title?: string; text?: string; formula?: string; formula2?: string }>;
   level?: number;
@@ -171,10 +179,8 @@ function getSolutionEntries(sections: { title: string; questions: SelectedQuesti
   })));
 }
 
-/** Sinh mã nguồn LaTeX hoàn chỉnh từ danh sách câu hỏi và cấu hình giao diện. */
-function renderQuestionTableLatex(table?: QuestionTableData): string {
-  if (!table) return '';
-  const renderCell = (cell: string) => cell
+/** Chữ thường được thoát ký tự đặc biệt của LaTeX, công thức trong $…$ giữ nguyên. */
+const latexText = (cell: string) => cell
     .split(/(\$(?:\\.|[^$\\])+\$|\\\([\s\S]*?\\\))/g)
     .map((part, index) => index % 2 ? part : part.replace(/[\\{}%&#_$^~\r\n]/g, char => {
       switch (char) {
@@ -186,8 +192,11 @@ function renderQuestionTableLatex(table?: QuestionTableData): string {
         default: return '\\' + char;
       }
     })).join('');
-  const header = table.headers.map(cell => '\\textbf{' + renderCell(cell) + '}').join(' & ');
-  const rows = [header, ...table.rows.map(row => row.map(renderCell).join(' & '))];
+
+function renderQuestionTableLatex(table?: QuestionTableData): string {
+  if (!table) return '';
+  const header = table.headers.map(cell => '\\textbf{' + latexText(cell) + '}').join(' & ');
+  const rows = [header, ...table.rows.map(row => row.map(latexText).join(' & '))];
   const columnCount = table.headers.length;
   const columns = columnCount === 2 ? '|p{0.24\\linewidth}|p{0.66\\linewidth}|'
     : '|p{\\dimexpr\\linewidth/' + columnCount + '-2\\tabcolsep-2\\arrayrulewidth\\relax}|'
@@ -196,6 +205,15 @@ function renderQuestionTableLatex(table?: QuestionTableData): string {
     + rows.join(' \\\\\n\\hline\n') + ' \\\\\n\\hline\n\\end{tabular}\\par\\smallskip\n';
 }
 
+/** Bảng hướng dẫn chấm một câu tự luận: Ý, Nội dung, Điểm. */
+function renderMarkingLatex(question: SelectedQuestionItem): string {
+  const rows = markingRows(question.statements).map(row =>
+    (row.first && row.label ? '\\textbf{' + row.label + ')}' : '') + ' & ' + latexText(row.text) + ' & ' + pointText(row.points) + ' \\\\\n\\hline\n');
+  return '\\par\\smallskip\\noindent\\begin{longtable}{|c|p{0.78\\linewidth}|c|}\n\\hline\n\\textbf{Ý} & \\textbf{Nội dung} & \\textbf{Điểm} \\\\\n\\hline\n'
+    + rows.join('') + ' & \\textbf{Tổng} & \\textbf{' + pointText(writtenPoints(question)) + '} \\\\\n\\hline\n\\end{longtable}\n';
+}
+
+/** Sinh mã nguồn LaTeX hoàn chỉnh từ danh sách câu hỏi và cấu hình giao diện. */
 export function generateExamLatex(questions: SelectedQuestionItem[], config: ExamStyleConfig): string {
   const primaryColorHex = (config.isCustomColor ? config.customColor : config.themeColor).replace('#', '');
 
@@ -203,9 +221,12 @@ export function generateExamLatex(questions: SelectedQuestionItem[], config: Exa
   const tracNghiemList = questions.filter(q => q.type === 'trac_nghiem');
   const dungSaiList = questions.filter(q => q.type === 'dung_sai');
   const tuLuanList = questions.filter(q => q.type === 'tu_luan');
+  const writtenList = questions.filter(q => q.type === 'written');
 
   const shortAnswerTitle = config.shortAnswerTitle || config.essayTitle || DEFAULT_EXAM_STYLE.shortAnswerTitle;
   const shortAnswerNote = config.shortAnswerNote || config.essayNote || DEFAULT_EXAM_STYLE.shortAnswerNote;
+  const writtenTitle = config.writtenTitle || DEFAULT_EXAM_STYLE.writtenTitle;
+  const writtenNote = config.writtenNote || DEFAULT_EXAM_STYLE.writtenNote;
   let nextQuestionNumber = 1;
 
   // 1. Header template
@@ -219,6 +240,7 @@ export function generateExamLatex(questions: SelectedQuestionItem[], config: Exa
 \\usepackage{enumitem}
 \\usepackage{tikz}
 \\usepackage{graphicx}
+\\usepackage{longtable}
 
 % Màu chủ đạo
 \\definecolor{primaryColor}{HTML}{${primaryColorHex}}
@@ -341,6 +363,30 @@ export function generateExamLatex(questions: SelectedQuestionItem[], config: Exa
     });
   }
 
+  // 5b. PHẦN IV: Tự luận
+  if (writtenList.length > 0) {
+    if (config.enableSectionTitles) {
+      out += `
+\\vspace{4mm}
+\\noindent\\textbf{\\color{primaryColor} ${writtenTitle}}\\\\
+\\textit{${formatExamSectionNote(writtenNote, writtenList.length)}}
+\\vspace{3mm}
+`;
+    }
+
+    writtenList.forEach((q, index) => {
+      const qNum = config.enableSectionTitles ? index + 1 : nextQuestionNumber++;
+      out += `\n\\noindent \\textbf{${config.questionPrefix || 'Câu'} ${qNum} (${pointText(writtenPoints(q))} điểm):} ${latexText(q.qText || '')}\n`;
+      if (q.qFormula) out += `\\[ ${q.qFormula} \\]\n`;
+      out += renderQuestionTableLatex(q.questionTable);
+      (q.statements ?? []).forEach((part, at) => {
+        const label = partLabel(q.statements, at);
+        out += `\\par\\smallskip\\noindent ${label ? `\\textbf{${label})} ` : ''}${latexText(part.claim || '')}\n` + renderQuestionTableLatex(partTable(part));
+      });
+      out += `\\vspace{3mm}\n`;
+    });
+  }
+
   // 6. BẢNG ĐÁP ÁN (NẾU BẬT)
   if (config.exportAnswerTable && (tracNghiemList.length > 0 || dungSaiList.length > 0)) {
     out += `
@@ -390,19 +436,25 @@ export function generateExamLatex(questions: SelectedQuestionItem[], config: Exa
       { title: config.choice4Title || DEFAULT_EXAM_STYLE.choice4Title, questions: tracNghiemList },
       { title: config.trueFalseTitle || DEFAULT_EXAM_STYLE.trueFalseTitle, questions: dungSaiList },
       { title: shortAnswerTitle, questions: tuLuanList },
+      { title: writtenTitle, questions: writtenList },
     ], config.enableSectionTitles);
     entries.forEach(({ question: q, number: qNum, sectionTitle }) => {
       if (sectionTitle) out += `\n\\noindent\\textbf{\\color{primaryColor} ${sectionTitle}}\\par\n`;
       const prefix = config.questionPrefix || 'Câu';
+      if (q.type === 'written') {
+        out += `\n\\noindent \\textbf{${prefix} ${qNum} (${pointText(writtenPoints(q))} điểm). Hướng dẫn chấm}\n` + renderMarkingLatex(q);
+        if (q.solution) out += `\\noindent ${latexText(q.solution)}\\\\[2mm]\n`;
+        return;
+      }
       out += `\n\\noindent \\textbf{${prefix} ${qNum}:} ${q.qText || ''}\n`;
       out += renderQuestionTableLatex(q.questionTable);
       out += `\n\\begin{center}\\textbf{\\color{blue} Lời giải:}\\end{center}\n`;
 
       if (q.solution) {
-        out += `\noindent ${q.solution}\\[2mm]
+        out += `\\noindent ${q.solution}\\\\[2mm]
 `;
         if (q.type === 'trac_nghiem' && q.correctChoice) {
-          out += `\noindent $\\Rightarrow$ \textbf{Chọn đáp án ${q.correctChoice}.}\\[2mm]
+          out += `\\noindent $\\Rightarrow$ \\textbf{Chọn đáp án ${q.correctChoice}.}\\\\[2mm]
 `;
         }
       } else if (q.type === 'trac_nghiem' && q.solutionSteps && q.solutionSteps.length > 0) {
@@ -513,6 +565,15 @@ function renderQuestionTableHtml(table?: QuestionTableData): string {
   return `<table style="width: 100%; table-layout: fixed; border-collapse: collapse; text-align: left; margin: 8px 0;"><thead><tr>${header}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 
+/** Bảng hướng dẫn chấm một câu tự luận: Ý, Nội dung, Điểm; hình và ghi chú của lời giải nằm dưới bảng. */
+function renderMarkingHtml(question: SelectedQuestionItem): string {
+  const rows = markingRows(question.statements).map(row => `<tr>${row.first ? `<td class="exam-marking-part" rowspan="${row.span}">${row.label}</td>` : ''}
+    <td>${escapeHtml(row.text)}</td><td class="exam-marking-points">${pointText(row.points)}</td></tr>`).join('');
+  return `<table class="exam-marking"><thead><tr><th>Ý</th><th>Nội dung</th><th>Điểm</th></tr></thead><tbody>${rows}
+    <tr><td></td><td style="text-align: right;"><b>Tổng</b></td><td class="exam-marking-points"><b>${pointText(writtenPoints(question))}</b></td></tr></tbody></table>
+    ${renderStudyImageText(question.solution ?? '', question.solutionImages, 'Hình minh họa hướng dẫn chấm')}`;
+}
+
 export function renderExamPrintBody(questions: SelectedQuestionItem[], config: ExamStyleConfig) {
   const primaryColor = config.isCustomColor ? config.customColor : config.themeColor;
 
@@ -529,6 +590,8 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
   };
 
   const renderQuestionHeaderPdf = (q: SelectedQuestionItem, qNum: number) => {
+    // Câu tự luận ghi điểm ngay sau số câu.
+    const label = `<b>${escapeHtml(config.questionPrefix || 'Câu')} ${qNum}${q.type === 'written' ? ` (${pointText(writtenPoints(q))} điểm)` : ''}:</b>`;
     const { primary, extra } = studyQuestionIllustrations<StudyImage>(q.qText || '', {
       svg: q.imageSvg, url: q.imageUrl, file_id: q.imageTelegramFileId, width: q.imageWidth, layout: q.imageLayout ?? 'auto',
     }, q.questionImages);
@@ -543,7 +606,7 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
       const before = parts[0] || '';
       const after = parts.slice(1).join('[image]') || '';
       return { wrapsImage, html: `
-        <div class="exam-question-text"><b>${escapeHtml(config.questionPrefix || 'Câu')} ${qNum}:</b> ${escapeHtml(before)}</div>
+        <div class="exam-question-text">${label} ${escapeHtml(before)}</div>
         <div style="margin: 10px 0; text-align: center;">${imgHtml}</div>
         <div class="exam-question-text" style="margin-top: 4px;">${renderStudyImageText(after, extra, 'Hình minh họa đề bài')}</div>
         ${q.qFormula ? `<div style="text-align: center; margin: 6px 0;">$$${escapeHtml(q.qFormula)}$$</div>` : ''}
@@ -554,7 +617,7 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
     const sideTable = !!tableHtml && !!imgHtml && sideLayout;
     return { wrapsImage, html: `
       ${wrapsImage ? imgHtml : ''}
-      <div class="exam-question-text"><b>${escapeHtml(config.questionPrefix || 'Câu')} ${qNum}:</b> ${renderStudyImageText(q.qText || '', extra, 'Hình minh họa đề bài')}</div>
+      <div class="exam-question-text">${label} ${renderStudyImageText(q.qText || '', extra, 'Hình minh họa đề bài')}</div>
       ${q.qFormula ? `<div style="text-align: center; margin: 6px 0;">$$${escapeHtml(q.qFormula)}$$</div>` : ''}
       ${sideTable ? `<div style="display: grid; grid-template-columns: minmax(0, 1fr) 35%; gap: 16px; align-items: start;">${tableHtml}${imgHtml}</div>` : tableHtml}
       ${imgHtml && !wrapsImage && !sideTable ? `<div style="margin: 8px 0; text-align: center;">${imgHtml}</div>` : ''}
@@ -564,9 +627,12 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
   const tracNghiemList = questions.filter(q => q.type === 'trac_nghiem');
   const dungSaiList = questions.filter(q => q.type === 'dung_sai');
   const tuLuanList = questions.filter(q => q.type === 'tu_luan');
+  const writtenList = questions.filter(q => q.type === 'written');
 
   const shortAnswerTitle = config.shortAnswerTitle || config.essayTitle || DEFAULT_EXAM_STYLE.shortAnswerTitle;
   const shortAnswerNote = config.shortAnswerNote || config.essayNote || DEFAULT_EXAM_STYLE.shortAnswerNote;
+  const writtenTitle = config.writtenTitle || DEFAULT_EXAM_STYLE.writtenTitle;
+  const writtenNote = config.writtenNote || DEFAULT_EXAM_STYLE.writtenNote;
   let nextQuestionNumber = 1;
 
   let bodyHtml = config.enableBox ? `
@@ -589,7 +655,7 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
   if (tracNghiemList.length > 0) {
     if (config.enableSectionTitles) {
       bodyHtml += `
-        <div style="margin: 16px 0 10px 0;">
+        <div class="exam-part-heading" style="margin: 16px 0 10px 0;">
           <div style="font-weight: bold; font-size: 12pt; color: ${primaryColor};">${escapeHtml(config.choice4Title)}</div>
           <div style="font-size: 10pt; font-style: italic; color: #555;">${escapeHtml(formatExamSectionNote(config.choice4Note, tracNghiemList.length))}</div>
         </div>
@@ -622,7 +688,7 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
   if (dungSaiList.length > 0) {
     if (config.enableSectionTitles) {
       bodyHtml += `
-        <div style="margin: 20px 0 10px 0; page-break-before: auto;">
+        <div class="exam-part-heading" style="margin: 20px 0 10px 0;">
           <div style="font-weight: bold; font-size: 12pt; color: ${primaryColor};">${escapeHtml(config.trueFalseTitle)}</div>
           <div style="font-size: 10pt; font-style: italic; color: #555;">${escapeHtml(formatExamSectionNote(config.trueFalseNote, dungSaiList.length))}</div>
         </div>
@@ -647,7 +713,7 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
   if (tuLuanList.length > 0) {
     if (config.enableSectionTitles) {
       bodyHtml += `
-        <div style="margin: 20px 0 10px 0;">
+        <div class="exam-part-heading" style="margin: 20px 0 10px 0;">
           <div style="font-weight: bold; font-size: 12pt; color: ${primaryColor};">${escapeHtml(shortAnswerTitle)}</div>
           <div style="font-size: 10pt; font-style: italic; color: #555;">${escapeHtml(formatExamSectionNote(shortAnswerNote, tuLuanList.length))}</div>
         </div>
@@ -661,6 +727,34 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
         <div class="exam-question" data-question-id="${escapeHtml(q.id)}" style="text-align: justify;">
           ${renderQuestionHeaderPdf(q, qNum).html}
           ${config.shortAnswerBoxes ? SHORT_ANSWER_BOXES_HTML : ''}
+        </div>
+      `;
+    });
+  }
+
+  // PHẦN IV: TỰ LUẬN
+  if (writtenList.length > 0) {
+    if (config.enableSectionTitles) {
+      bodyHtml += `
+        <div class="exam-part-heading" style="margin: 20px 0 10px 0;">
+          <div style="font-weight: bold; font-size: 12pt; color: ${primaryColor};">${escapeHtml(writtenTitle)}</div>
+          <div style="font-size: 10pt; font-style: italic; color: #555;">${escapeHtml(formatExamSectionNote(writtenNote, writtenList.length))}</div>
+        </div>
+      `;
+    }
+
+    writtenList.forEach((q, index) => {
+      const qNum = config.enableSectionTitles ? index + 1 : nextQuestionNumber++;
+
+      bodyHtml += `
+        <div class="exam-question" data-question-id="${escapeHtml(q.id)}" style="text-align: justify;">
+          ${renderQuestionHeaderPdf(q, qNum).html}
+          <div class="exam-statements" style="margin-top: 6px;">
+            ${(q.statements || []).map((part, at) => {
+              const partName = partLabel(q.statements, at);
+              return `<div>${partName ? `<b>${partName})</b> ` : ''}${escapeHtml(part.claim || '')}${renderQuestionTableHtml(partTable(part))}</div>`;
+            }).join('')}
+          </div>
         </div>
       `;
     });
@@ -698,9 +792,19 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
       { title: config.choice4Title || DEFAULT_EXAM_STYLE.choice4Title, questions: tracNghiemList },
       { title: config.trueFalseTitle || DEFAULT_EXAM_STYLE.trueFalseTitle, questions: dungSaiList },
       { title: shortAnswerTitle, questions: tuLuanList },
+      { title: writtenTitle, questions: writtenList },
     ], config.enableSectionTitles);
     entries.forEach(({ question: q, number: qNum, sectionTitle }) => {
       if (sectionTitle) bodyHtml += `<h3 style="font-size: 11pt; color: ${primaryColor};">${escapeHtml(sectionTitle)}</h3>`;
+      if (q.type === 'written') {
+        if (q === writtenList[0]) bodyHtml += '<p style="font-size: 10pt; font-style: italic; margin: 0 0 8px;">Học sinh làm theo cách khác mà đúng vẫn được đủ điểm của ý đó.</p>';
+        bodyHtml += `
+        <div data-question-id="${escapeHtml(q.id)}" style="margin-bottom: 18px; page-break-inside: avoid;">
+          <div style="margin-bottom: 6px; font-weight: bold;">${escapeHtml(config.questionPrefix || 'Câu')} ${qNum} (${pointText(writtenPoints(q))} điểm). Hướng dẫn chấm</div>
+          ${renderMarkingHtml(q)}
+        </div>`;
+        return;
+      }
       bodyHtml += `
         <div data-question-id="${escapeHtml(q.id)}" style="margin-bottom: 18px; page-break-inside: avoid;">
           <div class="exam-question-text" style="margin-bottom: 6px;"><b>${escapeHtml(config.questionPrefix || 'Câu')} ${qNum}:</b> ${renderStudyImageText(q.qText || '', q.questionImages, 'Hình minh họa đề bài')}</div>
@@ -765,9 +869,18 @@ export function examPrintDocument(body = '', title = 'Xem trước đề thi') {
     .katex-display { margin: 6px 0; }
     .exam-question { display: flow-root; margin-bottom: 16px; break-inside: avoid; }
     .exam-question-text { white-space: pre-line; text-align: justify; text-justify: inter-word; line-height: 1.45; color: #1a1a1a; }
+    .exam-part-heading { break-inside: avoid; break-after: avoid; }
     .exam-question-figure { display: block; max-width: 100%; max-height: 85mm; object-fit: contain; margin: 8px auto; }
     .exam-solution-with-image { display: grid; grid-template-columns: minmax(0, 1fr) 38%; gap: 12px; align-items: start; }
     .exam-statements > div + div { margin-top: 4px; }
+    .exam-marking { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 11pt; }
+    .exam-marking th, .exam-marking td { border: 1px solid #555; padding: 4px 7px; vertical-align: top; white-space: pre-line; overflow-wrap: anywhere; }
+    .exam-marking th { background: #f5f5f5; }
+    .exam-marking tr { break-inside: avoid; }
+    .exam-marking th:first-child { width: 9%; }
+    .exam-marking th:last-child { width: 11%; }
+    .exam-marking .exam-marking-part, .exam-marking .exam-marking-points { text-align: center; vertical-align: middle; }
+    .exam-marking .exam-marking-part { font-weight: 600; }
     .exam-wrapped-choices > div + div { margin-top: 6px; }
     .exam-answer-boxes { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-weight: 600; }
     .exam-answer-boxes span { display: flex; }

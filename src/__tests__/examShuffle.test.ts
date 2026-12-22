@@ -61,6 +61,16 @@ describe('exam shuffle', () => {
         }
     });
 
+    it('keeps written questions last, in order and out of the answer sheet in every code', () => {
+        const written = (index: number): SelectedQuestionItem => ({ id: 'w' + index, questionNo: 'Câu ' + index, qText: 'Tự luận ' + index, type: 'written',
+            statements: [{ label: 'a', claim: 'Tính', marking: [{ text: 'Đúng', points: 1.5 }] }] });
+        const variants = shuffleExam([...exam, written(1), written(2), written(3)], options);
+        for (const variant of variants) expect(variant.questions.slice(-3).map(question => question.id)).toEqual(['w1', 'w2', 'w3']);
+        const html = examVariantsSheetHtml(variants);
+        expect(html).toContain('PHẦN III. TRẢ LỜI NGẮN');
+        expect(html).not.toContain('PHẦN IV');
+    });
+
     it('reads answers for the key and builds the answer and mapping sheets', () => {
         expect(shortAnswerOf(short(3))).toBe('30');
         expect(answerOf(trueFalse(1))).toBe('ĐSĐS');

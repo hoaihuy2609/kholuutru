@@ -23,9 +23,9 @@ export interface MatrixCandidate {
     programmeMatch?: ProgrammeMatch;
     /** Bài SGK của câu (bản đặc tả theo bài), suy ra từ YCCĐ chương trình mà câu được rót vào. */
     lesson?: number;
-    /** Dòng YCCĐ theo bài (lessonLines) của câu; Đúng/Sai có một dòng cho mỗi ý a, b, c, d. */
+    /** Dòng YCCĐ theo bài (lessonLines) của câu; Đúng/Sai, Tự luận có một dòng cho mỗi ý. */
     specLines?: (string | undefined)[];
-    /** Mã năng lực vật lí của câu; Đúng/Sai có một mã cho mỗi ý a, b, c, d. */
+    /** Mã năng lực vật lí của câu; Đúng/Sai, Tự luận có một mã cho mỗi ý. */
     competencies?: (string | undefined)[];
     preview: () => string;
 }
@@ -46,7 +46,6 @@ const PLAN_ONLY_CHAPTERS = [ENERGY_MATRIX_CHAPTER_ID];
 const questionTypes = [
     { value: '', label: 'Chưa rõ loại' },
     ...STUDY_QUESTION_TYPES,
-    { value: 'written', label: 'Tự luận (chưa có trong kho)' },
 ];
 const typeLabel = (type: MatrixQuestionType) => questionTypes.find(option => option.value === type)?.label;
 const input = 'w-full rounded-md border border-stone-200 bg-white px-2.5 py-2 text-sm text-stone-900';
@@ -303,7 +302,7 @@ export default function ExamMatrixBuilder({ candidates, onClose, onCompose, onCr
                     onClick={() => setPlanning(false)}>Nhập PDF / Bản đặc tả</button>
             </div>}
             <div hidden={!planning} className="space-y-4"><MatrixPlanner candidates={candidates} onCompose={onCompose}
-                chapterIds={planOnly ? PLAN_ONLY_CHAPTERS : undefined} withWritten={!planOnly} compact={planOnly} /></div>
+                chapterIds={planOnly ? PLAN_ONLY_CHAPTERS : undefined} compact={planOnly} /></div>
 
             {planning ? null : reviewing ? <section className="space-y-4 rounded-xl border border-stone-200 bg-white p-4">
                 <div className="flex flex-wrap items-center gap-3">
@@ -516,9 +515,7 @@ export default function ExamMatrixBuilder({ candidates, onClose, onCompose, onCr
                         ))}
                     </div>
                     {!available.length && <p className="rounded-xl border border-stone-200 bg-white p-4 text-sm text-stone-600">
-                        {slot.rows.some(row => row.type === 'written')
-                            ? 'Kho câu hỏi hiện chưa có dạng tự luận. Vị trí này được giữ trong ma trận để theo dõi.'
-                            : mixedLevels
+                        {mixedLevels
                             ? 'Câu này có nhiều mức độ theo từng ý. Kho hiện chỉ lưu một mức độ cho mỗi câu.'
                             : 'Chưa có câu phù hợp. Kiểm tra lại yêu cầu của vị trí này hoặc gắn yêu cầu cần đạt cho câu trong kho.'}
                     </p>}

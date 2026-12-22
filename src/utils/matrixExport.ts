@@ -1,7 +1,8 @@
 import type { SelectedQuestionItem } from '../services/examLatexService';
-import { questionLevels } from './cognitiveLevels';
+import { hasParts, questionLevels } from './cognitiveLevels';
 import { TRUE_FALSE_POINTS } from './matrixPoints';
-import { fitsCounts, matrixPlanSlots, statementCountsLabel, trueFalseCounts, type MatrixAllocation, type MatrixPlanSlot, type StatementCounts } from './matrixPlan';
+import { partLabel, partPoints, WRITTEN_POINTS } from './writtenQuestion';
+import { fitsCounts, matrixPlanSlots, partsLeveled, statementCountsLabel, trueFalseCounts, type MatrixAllocation, type MatrixPlanSlot, type StatementCounts } from './matrixPlan';
 
 export const MATRIX_EXPORT_FORMATS = [
     { type: 'trac_nghiem', label: 'Nhiều lựa chọn', part: 'I' },
@@ -26,7 +27,7 @@ export interface MatrixExportSettings {
 export function defaultMatrixExportSettings(): MatrixExportSettings {
     return { title: 'KIỂM TRA ĐỊNH KÌ - VẬT LÍ 10', school: '', duration: 45,
         assessmentTime: '', scope: '', examCode: '', targetScore: 10,
-        points: { trac_nghiem: 0.25, dung_sai: 1, tu_luan: 0.25, written: 1 }, periods: {} };
+        points: { trac_nghiem: 0.25, dung_sai: 1, tu_luan: 0.25, written: WRITTEN_POINTS }, periods: {} };
 }
 
 export interface MatrixExportSelection {
@@ -38,9 +39,9 @@ export interface MatrixExportSelection {
     curriculumSource?: string;
     /** The outcome is the programme requirement row, so it also applies to every true-false statement. */
     fixedOutcome?: boolean;
-    /** True-false only: the requirement line of each statement a, b, c, d (empty when the statement has none). */
+    /** Đúng/Sai, Tự luận: dòng YCCĐ của từng ý (rỗng khi ý chưa có dòng). */
     statementOutcomes?: readonly string[];
-    /** Mã năng lực của câu; Đúng/Sai có một mã cho mỗi ý a, b, c, d. */
+    /** Mã năng lực của câu; Đúng/Sai, Tự luận có một mã cho mỗi ý. */
     competencies?: readonly (string | undefined)[];
     /** Nội dung câu (JSON physics_solution) để hiện đề bài cạnh bản đặc tả. */
     preview?: () => string;
@@ -135,7 +136,7 @@ export function buildMatrixExport(allocations: MatrixAllocation[], selections: M
     const validAllocations = allocations.filter(row => {
         const valid = Number.isInteger(row.count) && row.count > 0 && row.count <= 99
             && (row.points === undefined || (Number.isFinite(row.points) && row.points > 0))
-            && ([1, 2, 3].includes(row.level) || (row.type === 'dung_sai' && row.level === 0)) && MATRIX_EXPORT_FORMATS.some(format => format.type === row.type);
+            && ([1, 2, 3].includes(row.level) || (hasParts(row.type) && row.level === 0)) && MATRIX_EXPORT_FORMATS.some(format => format.type === row.type);
         if (!valid) issues.push('Phân bổ không hợp lệ: ' + row.topic + '.');
         return valid;
     });
@@ -168,10 +169,6 @@ export function buildMatrixExport(allocations: MatrixAllocation[], selections: M
     const typeQuestionCounts = { ...numbers };
     const units: MatrixExportUnit[] = [];
     for (const slot of slots) {
-        if (slot.type === 'written') {
-            issues.push(slot.topic + ': tự luận chưa có câu trong kho để chốt bản xuất.');
-            continue;
-        }
         if (!slot.canChoose) {
             issues.push(slot.topic + ': dư ' + slot.units + ' ý Đúng/Sai, tổng số ý Đúng/Sai của nội dung phải chia hết cho 4.');
             continue;
@@ -186,7 +183,7 @@ export function buildMatrixExport(allocations: MatrixAllocation[], selections: M
         const counts = slot.type === 'dung_sai' ? trueFalseCounts(item) : undefined;
         if (item.type !== slot.type || (slot.type === 'dung_sai'
             ? !counts || (!!slot.statementBudget && !fitsCounts(slot.statementBudget, counts))
-            : levels[0] !== slot.level)) {
+            : slot.type === 'written' ? !partsLeveled(item) : levels[0] !== slot.level)) {
             issues.push(fullReference + ': câu đã chọn không còn đúng loại hoặc mức độ phân bổ.');
             continue;
         }
@@ -195,14 +192,14 @@ export function buildMatrixExport(allocations: MatrixAllocation[], selections: M
         typeQuestionCounts[slot.type]++;
         const topic = topics.get(matrixExportTopicKey(slot.chapterId, slot.topicId))!;
         for (const [index, level] of levels.entries()) {
-            const suffix = slot.type === 'dung_sai' ? String.fromCharCode(97 + index) : '';
+            const suffix = hasParts(slot.type) ? partLabel(levels, index) : '';
             const key = slot.id + '|' + item.id + '|' + index;
-            // A question-level outcome does not establish what each true-false statement assesses.
+            // A question-level outcome does not establish what each part (true-false statement, written part) assesses.
             const outcome = (outcomes[key] ?? selection.statementOutcomes?.[index]
-                ?? (slot.type === 'dung_sai' && !selection.fixedOutcome ? '' : selection.outcome)).trim();
-            // Điểm mỗi câu đặt trên ma trận cho từng ô; Đúng/Sai luôn 1 điểm theo quy định.
-            const questionScore = slot.type === 'dung_sai' ? TRUE_FALSE_POINTS : slot.points ?? settings.points[slot.type];
-            const rawPoints = questionScore / levels.length;
+                ?? (hasParts(slot.type) && !selection.fixedOutcome ? '' : selection.outcome)).trim();
+            // Điểm mỗi câu đặt trên ma trận cho từng ô; Đúng/Sai luôn 1 điểm theo quy định; mỗi ý Tự luận theo hướng dẫn chấm.
+            const rawPoints = slot.type === 'written' ? partPoints(item.statements?.[index])
+                : slot.type === 'dung_sai' ? TRUE_FALSE_POINTS / levels.length : slot.points ?? settings.points[slot.type];
             const unit: MatrixExportUnit = { key, slotId: slot.id, questionId: item.id,
                 chapterId: slot.chapterId, chapter: slot.chapter, topicId: slot.topicId, topic: slot.topic,
                 type: slot.type, level, reference: 'C' + number + suffix, fullReference: fullReference + suffix,
@@ -210,6 +207,7 @@ export function buildMatrixExport(allocations: MatrixAllocation[], selections: M
                 claim: item.statements?.[index]?.claim,
                 points: Number.isFinite(rawPoints) && rawPoints > 0 ? rawPoints : 0 };
             if (!outcome) issues.push(unit.fullReference + ': chưa xác định YCCĐ cụ thể.');
+            if (slot.type === 'written' && !unit.points) issues.push(unit.fullReference + ': chưa có điểm trong hướng dẫn chấm.');
             topic.actual[slot.type][level]++;
             topic.units.push(unit);
             units.push(unit);
@@ -235,9 +233,10 @@ export function buildMatrixExport(allocations: MatrixAllocation[], selections: M
         issues.push('Tổng điểm câu đã chọn là ' + comma(totalScore) + ', chưa bằng thang điểm ' + comma(settings.targetScore) + '.');
     }
     // Match all allocation cells, rather than only the total number of selected questions. True-false entered as whole
-    // questions (planned at level 0) matches by question count; its statements take the levels of the chosen questions.
-    const mismatch = [...topics.values()].some(topic => formats.some(({ type }) => type === 'dung_sai' && topic.planned.dung_sai[0]
-        ? topic.planned.dung_sai[0] * 4 !== [1, 2, 3].reduce((sum, level) => sum + topic.actual.dung_sai[level], 0)
+    // questions (planned at level 0), and written questions, match by question count; their parts take the levels of the
+    // chosen questions.
+    const mismatch = [...topics.values()].some(topic => formats.some(({ type }) => hasParts(type) && topic.planned[type][0]
+        ? topic.planned[type][0] !== new Set(topic.units.filter(unit => unit.type === type).map(unit => unit.questionId)).size
         : [1, 2, 3].some(level => topic.planned[type][level] !== topic.actual[type][level])));
     if (mismatch && !issues.length) issues.push('Câu đã chọn chưa khớp toàn bộ phân bổ ma trận.');
     return { settings, topics: [...topics.values()], formats, units, issues: [...new Set(issues)], invalidSettings,

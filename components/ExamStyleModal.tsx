@@ -3,7 +3,7 @@ import {
   X, RotateCcw, Palette, Droplets, Sliders, Layout,
   Layers, CheckSquare, ChevronDown, Download, Printer, Shuffle
 } from 'lucide-react';
-import { examVariantsSheetHtml, MAX_EXAM_VARIANTS, SHUFFLE_PARTS, shuffleExam, type ShufflePartType } from '../src/utils/examShuffle';
+import { examVariantsSheetHtml, isFixedPart, MAX_EXAM_VARIANTS, SHUFFLE_PARTS, shuffleExam, type ShufflePartType } from '../src/utils/examShuffle';
 import { applyExamImageWidths, examImageKey, examImageWidth, type ExamImageWidths } from '../src/utils/examImageSizes';
 import { examHeaderDifferences, examHeaderFromMatrix, examHeaderLabels, loadMatrixExport, type ExamHeader } from '../src/utils/examHeader';
 import { MAX_QUESTION_IMAGE_WIDTH, MIN_QUESTION_IMAGE_WIDTH } from '../src/utils/questionImage';
@@ -536,7 +536,7 @@ export const ExamStyleModal: React.FC<ExamStyleModalProps> = ({
                 </div>
               </div>
               <div className="space-y-1.5 text-xs">
-                {([['questions', 'Đổi thứ tự câu trong từng phần', 'Phần I, II, III giữ nguyên thứ tự phần'],
+                {([['questions', 'Đổi thứ tự câu trong từng phần', 'Thứ tự các phần giữ nguyên; Phần IV tự luận giống nhau ở mọi mã đề'],
                   ['choices', 'Đổi chỗ phương án A, B, C, D', 'Câu có phương án kiểu "Cả A và B", "Tất cả đều đúng" được giữ nguyên'],
                   ['statements', 'Đổi chỗ ý a, b, c, d của câu Đúng/Sai', 'Chỉ bật khi các ý không dùng kết quả của nhau'],
                   ['sheet', 'Kèm bảng đáp án và bảng đối chiếu', 'In ở cuối file, sau tất cả mã đề']] as const).map(([key, label, hint]) =>
@@ -547,7 +547,7 @@ export const ExamStyleModal: React.FC<ExamStyleModalProps> = ({
               </div>
               {shuffle.questions && <div className="space-y-1.5">
                 <p className="text-xs font-semibold text-stone-600">Câu giữ nguyên vị trí (tùy chọn)</p>
-                {SHUFFLE_PARTS.filter(({ type }) => partCounts[type] > 1).map(({ type, part }) => <label key={type} className="flex items-center gap-2 text-xs">
+                {SHUFFLE_PARTS.filter(({ type }) => !isFixedPart(type) && partCounts[type] > 1).map(({ type, part }) => <label key={type} className="flex items-center gap-2 text-xs">
                   <span className="w-16 shrink-0">Phần {part}</span>
                   <input type="text" inputMode="numeric" value={shuffle.keep[type] ?? ''} placeholder={'Ví dụ: 1, ' + partCounts[type]}
                     aria-label={'Câu giữ nguyên vị trí ở Phần ' + part}
@@ -610,7 +610,7 @@ export const ExamStyleModal: React.FC<ExamStyleModalProps> = ({
               <div className="flex items-center justify-between gap-3 py-2">
                 <div>
                   <div className="font-semibold text-xs text-stone-900">Xuất lời giải chi tiết</div>
-                  <div className="text-[11px] text-stone-600">Đính kèm hướng dẫn giải chi tiết cho từng câu hỏi</div>
+                  <div className="text-[11px] text-stone-600">Đính kèm lời giải từng câu và hướng dẫn chấm phần tự luận</div>
                 </div>
                 <label className="relative inline-flex items-center cursor-pointer">
                   <input
@@ -697,6 +697,23 @@ export const ExamStyleModal: React.FC<ExamStyleModalProps> = ({
                     note={config.shortAnswerNote}
                     count={questions.filter(question => question.type === 'tu_luan').length}
                     onChange={note => updateConfig('shortAnswerNote', note)}
+                  />
+                </div>
+
+                {/* Phần IV: Tự luận */}
+                <div className="space-y-1.5">
+                  <label className="block text-xs font-semibold text-stone-700">Tiêu đề — Phần IV (Tự luận)</label>
+                  <input
+                    type="text"
+                    value={config.writtenTitle}
+                    onChange={e => updateConfig('writtenTitle', e.target.value)}
+                    className="w-full p-2 rounded border border-stone-200 text-xs bg-white"
+                  />
+                  <SectionNoteInput
+                    label="Hướng dẫn phần tự luận"
+                    note={config.writtenNote}
+                    count={questions.filter(question => question.type === 'written').length}
+                    onChange={note => updateConfig('writtenNote', note)}
                   />
                 </div>
               </div>

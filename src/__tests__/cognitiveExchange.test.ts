@@ -129,7 +129,7 @@ describe('per-question cognitive levels', () => {
     const patched = patchQuestionCorrections([single], chapter, one.changes);
     expect(readOutcomeQuestions(patched[0]).questions[0]).toMatchObject({ competency: '2.4', cognitive_level: 2, correctChoice: 'A' });
     expect(previewCognitiveResult([single], own, file([{ question_id: 'post:0', statement_competencies: ['1.1', null, null, null] }]), []).errors[0]).toContain('competency');
-    for (const update of [{ competency: '4.1' }, { competency: '[1.1]' }, { statement_competencies: ['1.1', '1.1', '1.1'] },
+    for (const update of [{ competency: '4.1' }, { competency: '[1.1]' }, { statement_competencies: ['1.1', '1.1', '1.1', '1.1', '1.1'] }, { statement_competencies: [] },
       { statement_competencies: ['1.1', '1.1', '1.1', '9.9'] }, { competency: '1.1', statement_competencies: ['1.1', '1.1', '1.1', '1.1'] }]) {
       expect(() => file([{ question_id: 'post:0', ...update }])).toThrow('mã năng lực');
     }
@@ -139,7 +139,7 @@ describe('per-question cognitive levels', () => {
     const packet = (update: Record<string, unknown>) => JSON.stringify({ schema: 'physivault.cognitive.update.v1',
       export_id: 'exp', chapter_id: chapter, updates: [{ question_id: 'post:0', ...update }] });
     expect(() => parseCognitiveResult(packet({ spec_line: 'g10-ch3-99-B1' }))).toThrow();
-    expect(() => parseCognitiveResult(packet({ statement_lines: ['g10-ch3-23-B1', null, null] }))).toThrow();
+    expect(() => parseCognitiveResult(packet({ statement_lines: ['g10-ch3-23-B1', null, null, null, null] }))).toThrow();
     expect(() => parseCognitiveResult(packet({ spec_line: 'g10-ch3-23-B1', statement_lines: [null, null, null, null] }))).toThrow();
     expect(parseCognitiveResult(packet({ cognitive_level: 3, spec_line: 'g10-ch3-24-V1' })).updates).toHaveLength(1);
   });
@@ -158,12 +158,36 @@ describe('per-question cognitive levels', () => {
   it('rejects malformed level packets including duplicated question IDs and incomplete statement arrays', () => {
     const input = { schema: 'physivault.cognitive.update.v1', chapter_id: chapter, export_id: 'exp',
       updates: [{ question_id: 'post:0', statement_levels: [1, 2, 3] }] };
-    expect(() => parseCognitiveResult(JSON.stringify(input))).toThrow();
+    // Số ý được so với câu trong kho: Đúng/Sai thiếu một ý thì báo lỗi và không đổi gì.
+    const { manifest } = makeOutcomeExport([fixture()], [], chapter, 'exp');
+    for (const update of [{ statement_levels: [1, 2, 3] }, { statement_lines: ['g10-ch3-23-B1', null, null] }, { statement_competencies: ['1.1', '1.1', '1.1'] }]) {
+      const short = parseCognitiveResult(JSON.stringify({ ...input, updates: [{ question_id: 'post:0', ...update }] }));
+      expect(previewCognitiveResult([fixture()], manifest, short, [])).toMatchObject({ changes: [], errors: [expect.stringContaining('a, b, c, d')] });
+    }
     input.updates[0].statement_levels.push(4);
     expect(() => parseCognitiveResult(JSON.stringify(input))).toThrow();
     input.updates[0].statement_levels[3] = 3;
     input.updates.push(input.updates[0]);
     expect(() => parseCognitiveResult(JSON.stringify(input))).toThrow();
+  });
+
+  it('tags each part of a written question, with as many values as the question has parts', () => {
+    const blog = fixture();
+    const doc = JSON.parse(blog.content);
+    const marking = [{ text: 'Nêu được.', points: 0.75 }];
+    doc.data.questions = [{ ...q, type: 'written', cognitive_level: undefined, statements: [
+      { label: 'a', claim: 'Giải thích.', cognitive_level: 2, marking }, { label: 'b', claim: 'Tính công.', cognitive_level: 2, marking }] }];
+    blog.content = JSON.stringify(doc);
+    const { manifest } = makeOutcomeExport([blog], [], chapter, 'exp');
+    const preview = (update: Record<string, unknown>) => previewCognitiveResult([blog], manifest, parseCognitiveResult(JSON.stringify({
+      schema: 'physivault.cognitive.update.v1', export_id: 'exp', chapter_id: chapter, updates: [{ question_id: 'post:0', ...update }] })), []);
+    const result = preview({ statement_levels: [2, 3], statement_lines: ['g10-ch3-23-H1', 'g10-ch3-23-V2'], statement_competencies: ['1.4', '3.1'] });
+    expect(result.errors).toEqual([]);
+    expect(readOutcomeQuestions(patchQuestionCorrections([blog], chapter, result.changes)[0]).questions[0].statements).toEqual([
+      { label: 'a', claim: 'Giải thích.', cognitive_level: 2, marking, spec_line: 'g10-ch3-23-H1', competency: '1.4' },
+      { label: 'b', claim: 'Tính công.', cognitive_level: 3, marking, spec_line: 'g10-ch3-23-V2', competency: '3.1' }]);
+    expect(preview({ statement_levels: [2, 3, 3] }).errors[0]).toContain('tự luận');
+    expect(preview({ cognitive_level: 3 }).errors[0]).toContain('các ý');
   });
 
   it('matches per-statement references from imported specifications at their actual levels', () => {

@@ -17,7 +17,7 @@ describe('matrix planner specification', () => {
             { ...allocation, type: 'written' },
         ]);
         expect(slots.map(({ type, units, canChoose }) => [type, units, canChoose])).toEqual([
-            ['trac_nghiem', 1, true], ['dung_sai', 4, true], ['dung_sai', 4, true], ['written', 1, false],
+            ['trac_nghiem', 1, true], ['dung_sai', 4, true], ['dung_sai', 4, true], ['written', 1, true],
         ]);
         expect(matrixPlanSlots([{ ...allocation, count: 2 }])[0].id).toBe(slots[0].id);
         expect(slots[1].statementBudget).toEqual([5, 3, 0]);

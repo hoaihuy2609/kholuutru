@@ -55,7 +55,7 @@ export function outcomeQuestionFingerprint(blog: BlogPost, question: JsonObject,
 function exportContext(question: JsonObject): JsonObject {
   return JSON.parse(JSON.stringify(question, (key, value) => {
     if (typeof value === 'string' && (/^(data:|blob:|pv-local-image:)/.test(value)
-      || /^(imageSvg|image_svg)$/.test(key))) return '[Ảnh nhúng — cần xem ảnh gốc trên web]';
+      || /^(imageSvg|image_svg|svg)$/.test(key))) return '[Ảnh nhúng — cần xem ảnh gốc trên web]';
     return value;
   }));
 }

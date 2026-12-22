@@ -2,14 +2,18 @@ import type { SelectedQuestionItem } from '../services/examLatexService';
 
 /**
  * Trộn đề: từ một đề gốc tạo nhiều mã đề. Câu chỉ đổi chỗ trong phần của nó (I trắc nghiệm, II Đúng/Sai,
- * III trả lời ngắn); phương án A–D đổi chỗ và đáp án đúng đổi chữ theo. Cùng `seed` luôn ra cùng kết quả.
+ * III trả lời ngắn); phương án A–D đổi chỗ và đáp án đúng đổi chữ theo. Phần IV tự luận giống nhau ở mọi mã đề để chấm
+ * chung một hướng dẫn chấm. Cùng `seed` luôn ra cùng kết quả.
  */
 
 export const SHUFFLE_PARTS = [
     { type: 'trac_nghiem', part: 'I', label: 'Trắc nghiệm 4 phương án' },
     { type: 'dung_sai', part: 'II', label: 'Đúng/Sai' },
     { type: 'tu_luan', part: 'III', label: 'Trả lời ngắn' },
+    { type: 'written', part: 'IV', label: 'Tự luận' },
 ] as const;
+/** Phần không đổi thứ tự câu và không có trong bảng đáp án (chấm theo hướng dẫn chấm). */
+export const isFixedPart = (type: string) => type === 'written';
 export type ShufflePartType = typeof SHUFFLE_PARTS[number]['type'];
 
 export interface ExamShuffleOptions {
@@ -33,7 +37,7 @@ export interface ExamVariantEntry {
 
 export interface ExamVariant {
     code: string;
-    /** Câu theo thứ tự in: hết phần I rồi phần II, phần III. */
+    /** Câu theo thứ tự in: hết phần I rồi phần II, III, IV. */
     questions: SelectedQuestionItem[];
     parts: Record<ShufflePartType, ExamVariantEntry[]>;
 }
@@ -121,7 +125,7 @@ export function shuffleExam(questions: readonly SelectedQuestionItem[], options:
         const parts = {} as Record<ShufflePartType, ExamVariantEntry[]>;
         for (const { type } of SHUFFLE_PARTS) {
             const entries = questions.filter(question => question.type === type).map((question, index) => ({ question, original: index + 1 }));
-            const ordered = options.questions ? arrange(entries, options.keep[type], random) : entries;
+            const ordered = options.questions && !isFixedPart(type) ? arrange(entries, options.keep[type], random) : entries;
             parts[type] = ordered.map(({ question, original }) => ({ original,
                 question: type === 'trac_nghiem' && options.choices ? shuffleChoices(question, random)
                     : type === 'dung_sai' && options.statements ? shuffleStatements(question, random) : question }));
@@ -153,7 +157,7 @@ const escapeHtml = (text: string) => text.replace(/[&<>"']/g, char =>
  */
 export function examVariantsSheetHtml(variants: readonly ExamVariant[], { continuous = false, color = '#920000' } = {}) {
     if (!variants.length) return '';
-    const parts = SHUFFLE_PARTS.filter(({ type }) => variants[0].parts[type].length);
+    const parts = SHUFFLE_PARTS.filter(({ type }) => !isFixedPart(type) && variants[0].parts[type].length);
     const offsets = new Map<ShufflePartType, number>();
     let offset = 0;
     for (const { type } of parts) { offsets.set(type, continuous ? offset : 0); offset += variants[0].parts[type].length; }

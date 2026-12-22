@@ -3,7 +3,8 @@ import type { ReactNode } from 'react';
 import { Check, X } from 'lucide-react';
 import { MATRIX_LEVELS, type MatrixMatchEvidence } from '../src/utils/examMatrix';
 import { STUDY_QUESTION_GROUPS } from '../src/utils/studyLibrary';
-import { questionLevelLabel, questionLevels } from '../src/utils/cognitiveLevels';
+import { hasParts, questionLevelLabel, questionLevels } from '../src/utils/cognitiveLevels';
+import { partLabel, partPoints, pointText } from '../src/utils/writtenQuestion';
 import SolutionRenderer, { SolutionQuestionPrompt } from './SolutionRenderer';
 import type { MatrixCandidate } from './ExamMatrixBuilder';
 
@@ -61,8 +62,9 @@ export function MatrixQuestionCard({ candidate, score, evidence, selected, used,
                 {selected && <span className="inline-flex items-center gap-1 font-semibold text-emerald-800"><Check aria-hidden="true" className="size-3.5" /> Đã chọn</span>}
                 {badges}
             </div>
-            {item.type === 'dung_sai' && <p className="text-xs text-stone-600">
-                {questionLevels(item).map((level, index) => `${'abcd'[index]}) ${MATRIX_LEVELS[level]}`).join(' · ')}
+            {hasParts(item.type) && <p className="text-xs text-stone-600">
+                {questionLevels(item).map((level, index, all) => [partLabel(all, index) && partLabel(all, index) + ')', MATRIX_LEVELS[level],
+                    item.type === 'written' && pointText(partPoints(item.statements?.[index])) + ' điểm'].filter(Boolean).join(' ')).join(' · ')}
             </p>}
 
             {evidence.length > 0 ? <div className="space-y-1.5 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">

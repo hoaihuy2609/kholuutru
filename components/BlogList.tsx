@@ -16,7 +16,7 @@ import { programmeRow, readProgrammeMatch } from '../src/data/programmeRows';
 import { readCompetency } from '../src/data/competencies';
 import { lessonLine, lessonOfProgrammeRow } from '../src/data/lessonLines';
 import type { MatrixCandidate } from './ExamMatrixBuilder';
-import { COGNITIVE_LEVELS, questionLevel, questionLevels, readCognitiveLevel } from '../src/utils/cognitiveLevels';
+import { COGNITIVE_LEVELS, hasParts, questionLevel, questionLevels, readCognitiveLevel } from '../src/utils/cognitiveLevels';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 
@@ -145,7 +145,7 @@ function toCardQuestion(question?: StoredQuestion): CardQuestionData | null {
         questionImages: readStudyImages(question.question_images),
         questionTable: normalizeQuestionTable(question.question_table),
         questionLatex: question.question_latex || '',
-        type: question.type === 'dung_sai' ? 'dung_sai' : question.type === 'trac_nghiem' ? 'trac_nghiem' : 'tu_luan',
+        type: isStudyQuestionType(question.type) ? question.type : 'tu_luan',
         imageSvg: question.image_svg || question.imageSvg || '',
         imageUrl: question.image_url || question.imageUrl || '',
         imageTelegramFileId: question.image_telegram_file_id || question.imageTelegramFileId || '',
@@ -218,6 +218,7 @@ const cardTypes: Record<QuestionType, string> = {
     dung_sai: 'Đúng / Sai',
     trac_nghiem: 'Trắc nghiệm',
     tu_luan: 'Trả lời ngắn',
+    written: 'Tự luận',
 };
 
 const cardControl = 'inline-flex min-h-8 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-700';
@@ -310,7 +311,7 @@ function QuestionCard({ blog, question, isAdmin, large = false, onEdit, onClick,
                     <span className="truncate text-xs font-semibold text-stone-700">{question ? cardTypes[question.type] : 'Bài viết'}</span>
                     {question?.levels.some(Boolean) && (
                         <span title={question.levels.map((value, index) =>
-                            (question.type === 'dung_sai' ? 'abcd'[index] + ') ' : '') + COGNITIVE_LEVELS[value]).join(' · ')}
+                            (question.levels.length > 1 ? 'abcd'[index] + ') ' : '') + COGNITIVE_LEVELS[value]).join(' · ')}
                             className="max-w-[45%] truncate rounded-md bg-stone-100 px-1.5 py-0.5 text-xs font-medium text-stone-700">
                             {new Set(question.levels).size > 1 ? 'Nhiều mức' : COGNITIVE_LEVELS[question.levels[0]]}
                         </span>
@@ -416,6 +417,7 @@ const questionTypeOptions = [
     { value: 'trac_nghiem', label: 'Trắc nghiệm 4 đáp án' },
     { value: 'dung_sai', label: 'Đúng / Sai' },
     { value: 'tu_luan', label: 'Trả lời ngắn' },
+    { value: 'written', label: 'Tự luận' },
 ] as const;
 
 const levelOptions = [
@@ -449,7 +451,7 @@ function filterQuestions(
     imagesOnly: boolean,
 ) {
     const filteredCards: BlogCard[] = [];
-    const typeCounts = { all: 0, trac_nghiem: 0, dung_sai: 0, tu_luan: 0 };
+    const typeCounts = { all: 0, trac_nghiem: 0, dung_sai: 0, tu_luan: 0, written: 0 };
     const levelCounts = [0, 0, 0, 0];
     let withImage = 0;
     const query = normalizeSearchText(search);
@@ -654,10 +656,10 @@ const BlogList: React.FC<BlogListProps> = ({
                 programmeRow: programmeRow(question.programme_row)?.chapterId === chapter?.id ? String(question.programme_row) : undefined,
                 programmeMatch: readProgrammeMatch(question.programme_match),
                 lesson: lessonOfProgrammeRow(chapter?.id, question.programme_row),
-                specLines: question.type === 'dung_sai'
+                specLines: hasParts(question.type)
                     ? (Array.isArray(question.statements) ? question.statements.map(statement => specLineOf(chapter?.id, (statement as { spec_line?: unknown }).spec_line)) : undefined)
                     : [specLineOf(chapter?.id, question.spec_line)],
-                competencies: question.type === 'dung_sai'
+                competencies: hasParts(question.type)
                     ? (Array.isArray(question.statements) ? question.statements.map(statement => readCompetency((statement as { competency?: unknown }).competency)) : undefined)
                     : [readCompetency(question.competency)],
                 preview: () => JSON.stringify({ ...solution, data: { questions: [question] } }),

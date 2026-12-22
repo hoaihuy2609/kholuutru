@@ -1,22 +1,25 @@
 import type { SelectedQuestionItem } from '../services/examLatexService';
 import { LESSON_LINES, lessonLine, lessonLineSource, specLessons, topicLesson, type LessonLine, type SpecLesson } from '../data/lessonLines';
 import type { ProgrammeMatch } from '../data/programmeRows';
-import { COGNITIVE_LEVELS, questionLevels, readCognitiveLevel } from './cognitiveLevels';
-import { matrixPlanSlots, trueFalseCounts, type MatrixAllocation } from './matrixPlan';
+import { COGNITIVE_LEVELS, hasParts, questionLevels, readCognitiveLevel } from './cognitiveLevels';
+import { matrixPlanSlots, partsLeveled, type MatrixAllocation } from './matrixPlan';
 import type { MatrixExportSelection } from './matrixExport';
+import { partLabel } from './writtenQuestion';
 
 /**
  * Bản đặc tả theo bài: mỗi bài của ma trận có các dòng YCCĐ ở ba mức (lessonLines). Câu, ý trong kho đã được gắn vào
  * dòng của đúng bài và đúng mức. Trắc nghiệm, trả lời ngắn chọn theo dòng; số câu từng bài × dạng × mức khớp ma trận.
- * Đúng/Sai chọn nguyên câu theo bài, đủ số câu của ma trận; các ý tự nằm ở mức và dòng của chúng khi xuất bản đặc tả.
- * Ý Đúng/Sai đo YCCĐ của bài khác (hoặc chương trước) vẫn tính vào bài của câu, nhưng nằm ở đúng dòng của nó.
+ * Đúng/Sai, Tự luận chọn nguyên câu theo bài, đủ số câu của ma trận; các ý tự nằm ở mức và dòng của chúng khi xuất bản
+ * đặc tả. Ý đo YCCĐ của bài khác (hoặc chương trước) vẫn tính vào bài của câu, nhưng nằm ở đúng dòng của nó.
  */
 
-export type LessonType = 'trac_nghiem' | 'dung_sai' | 'tu_luan';
+export type LessonType = 'trac_nghiem' | 'dung_sai' | 'tu_luan' | 'written';
 /** Dạng câu chọn theo mức và dòng YCCĐ. */
 export type LevelType = 'trac_nghiem' | 'tu_luan';
 export const LEVEL_TYPES: readonly LevelType[] = ['trac_nghiem', 'tu_luan'];
-export const LESSON_TYPE_LABELS: Record<LessonType | 'written', string> = {
+/** Dạng câu chọn nguyên câu, đếm theo số câu của bài. */
+export type WholeType = 'dung_sai' | 'written';
+export const LESSON_TYPE_LABELS: Record<LessonType, string> = {
     trac_nghiem: 'Nhiều lựa chọn', dung_sai: 'Đúng/Sai', tu_luan: 'Trả lời ngắn', written: 'Tự luận',
 };
 const LEVELS = [1, 2, 3] as const;
@@ -30,7 +33,7 @@ export interface LessonCandidate {
     programmeMatch?: ProgrammeMatch;
     lesson?: number;
     specLines?: readonly (string | undefined)[];
-    /** Mã năng lực của câu; Đúng/Sai có một mã cho mỗi ý. */
+    /** Mã năng lực của câu; Đúng/Sai, Tự luận có một mã cho mỗi ý. */
     competencies?: readonly (string | undefined)[];
     outcomes?: readonly string[];
     /** Nội dung câu để xem trước (JSON physics_solution). */
@@ -43,17 +46,17 @@ export interface LessonTopic {
     chapter: string;
     topicId: string;
     lesson: SpecLesson;
-    /** Câu trắc nghiệm, trả lời ngắn, tự luận mà ma trận cần ở mức 1, 2, 3. */
-    need: Record<LevelType | 'written', LevelCounts>;
-    /** Số câu Đúng/Sai (nguyên câu) mà ma trận cần. */
-    trueFalse: number;
+    /** Câu trắc nghiệm, trả lời ngắn mà ma trận cần ở mức 1, 2, 3. */
+    need: Record<LevelType, LevelCounts>;
+    /** Số câu Đúng/Sai, Tự luận (nguyên câu) mà ma trận cần. */
+    whole: Record<WholeType, number>;
 }
 
-/** Một đơn vị đánh giá: câu trắc nghiệm, trả lời ngắn, hoặc một ý của câu Đúng/Sai. */
+/** Một đơn vị đánh giá: câu trắc nghiệm, trả lời ngắn, hoặc một ý của câu Đúng/Sai, Tự luận. */
 export interface LessonUnit<C extends LessonCandidate = LessonCandidate> {
     candidate: C;
     index: number;
-    /** a, b, c, d của câu Đúng/Sai; rỗng với câu khác. */
+    /** a, b, c, d của câu nhiều ý; rỗng với câu khác. */
     label: string;
     level: number;
     /** Dòng YCCĐ của đơn vị; rỗng khi chưa gắn hoặc mức của dòng khác mức của đơn vị. */
@@ -73,13 +76,13 @@ export function lessonTopics(allocations: readonly MatrixAllocation[]): LessonTo
             const lesson = specLessons(allocation.chapterId).find(item => item.id === id);
             if (!lesson) return undefined;
             topic = { key, chapterId: allocation.chapterId, chapter: allocation.chapter, topicId: allocation.topicId, lesson,
-                need: { trac_nghiem: zero(), tu_luan: zero(), written: zero() }, trueFalse: 0 };
+                need: { trac_nghiem: zero(), tu_luan: zero() }, whole: { dung_sai: 0, written: 0 } };
             topics.set(key, topic);
         }
-        if (allocation.type === 'dung_sai') {
-            // Ma trận theo bài nhập Đúng/Sai theo câu (level 0).
+        if (hasParts(allocation.type)) {
+            // Ma trận theo bài nhập Đúng/Sai, Tự luận theo câu (level 0).
             if (allocation.level) return undefined;
-            topic.trueFalse += allocation.count;
+            topic.whole[allocation.type] += allocation.count;
             continue;
         }
         const level = readCognitiveLevel(allocation.level);
@@ -95,7 +98,7 @@ export function lessonUnits<C extends LessonCandidate>(candidate: C): LessonUnit
     const levels = questionLevels(candidate.item);
     return levels.map((level, index) => {
         const line = shown(lessonLine(candidate.specLines?.[index]));
-        return { candidate, index, level, label: candidate.item.type === 'dung_sai' ? 'abcd'[index] : '',
+        return { candidate, index, level, label: hasParts(candidate.item.type) ? partLabel(levels, index) : '',
             line: line && line.chapterId === candidate.chapterId && line.level === level ? line : undefined,
             competency: candidate.competencies?.[index] };
     });
@@ -115,7 +118,7 @@ export function lessonPool<C extends LessonCandidate>(candidates: readonly C[], 
         if (!candidate.lesson || !candidate.chapterId || !chapterIds.includes(candidate.chapterId)
             || (candidate.grade && candidate.grade !== 10) || candidate.programmeMatch === 'outside'
             || !candidate.specLines?.some(Boolean) || byId.has(candidate.item.id)) continue;
-        if (candidate.item.type === 'dung_sai' ? !trueFalseCounts(candidate.item) : !readCognitiveLevel(candidate.item.level)) continue;
+        if (hasParts(candidate.item.type) ? !partsLeveled(candidate.item) : !readCognitiveLevel(candidate.item.level)) continue;
         byId.set(candidate.item.id, candidate);
         const list = units.get(candidate.lesson);
         const own = lessonUnits(candidate);
@@ -124,15 +127,16 @@ export function lessonPool<C extends LessonCandidate>(candidates: readonly C[], 
     return { byId, units };
 }
 
-/** Câu đã chọn của bài: trắc nghiệm, trả lời ngắn theo mức; Đúng/Sai theo số câu. */
+/** Câu đã chọn của bài: trắc nghiệm, trả lời ngắn theo mức; Đúng/Sai, Tự luận theo số câu. */
 export function lessonTotals(lesson: number, chosen: ReadonlySet<string>, byId: ReadonlyMap<string, LessonCandidate>) {
-    const totals = { trac_nghiem: zero(), tu_luan: zero(), trueFalse: 0 };
+    const totals = { trac_nghiem: zero(), tu_luan: zero(), dung_sai: 0, written: 0 };
     for (const id of chosen) {
         const candidate = byId.get(id);
         if (!candidate || candidate.lesson !== lesson) continue;
-        if (candidate.item.type === 'dung_sai') { totals.trueFalse++; continue; }
+        const { type } = candidate.item;
+        if (hasParts(type)) { totals[type]++; continue; }
         const level = readCognitiveLevel(candidate.item.level);
-        if (level) totals[candidate.item.type][level - 1]++;
+        if (level) totals[type][level - 1]++;
     }
     return totals;
 }
@@ -148,10 +152,11 @@ export function lessonStatus(topic: LessonTopic, chosen: ReadonlySet<string>, by
     };
     for (const type of LEVEL_TYPES) for (const level of LEVELS) {
         add(topic.need[type][level - 1] - totals[type][level - 1], LESSON_TYPE_LABELS[type] + ' ' + COGNITIVE_LEVELS[level]);
-        if (type === 'trac_nghiem' && level === 3) add(topic.trueFalse - totals.trueFalse, LESSON_TYPE_LABELS.dung_sai);
+        if (type === 'trac_nghiem' && level === 3) add(topic.whole.dung_sai - totals.dung_sai, LESSON_TYPE_LABELS.dung_sai);
     }
+    add(topic.whole.written - totals.written, LESSON_TYPE_LABELS.written);
     const questions = [...chosen].filter(id => byId.get(id)?.lesson === topic.lesson.id).length;
-    const needed = topic.trueFalse + LEVEL_TYPES.reduce((sum, type) => sum + topic.need[type].reduce((a, b) => a + b, 0), 0);
+    const needed = topic.whole.dung_sai + topic.whole.written + LEVEL_TYPES.reduce((sum, type) => sum + topic.need[type].reduce((a, b) => a + b, 0), 0);
     return { missing, over, questions, needed, done: !missing.length && !over.length };
 }
 
@@ -162,8 +167,6 @@ export function lessonIssues(topics: readonly LessonTopic[], chosen: ReadonlySet
         const status = lessonStatus(topic, chosen, byId);
         if (status.missing.length) issues.push(topic.lesson.name + ': còn thiếu ' + status.missing.join(', ') + '.');
         if (status.over.length) issues.push(topic.lesson.name + ': thừa ' + status.over.join(', ') + '.');
-        const written = topic.need.written.reduce((sum, value) => sum + value, 0);
-        if (written) issues.push(topic.lesson.name + ': ' + written + ' câu tự luận chưa có trong kho, cần soạn riêng.');
     }
     return issues;
 }
@@ -177,7 +180,7 @@ const order = (line: LessonLine | undefined) => line ? lineOrder.get(line.id)! :
 
 /**
  * Gợi ý chọn câu cho mọi bài: trắc nghiệm, trả lời ngắn lấy lần lượt từ các dòng YCCĐ để phủ được nhiều dòng; câu chưa
- * khớp dòng nào lấy sau cùng. Câu Đúng/Sai lấy ngẫu nhiên đủ số câu của bài, ưu tiên câu có mọi ý đã gắn dòng.
+ * khớp dòng nào lấy sau cùng. Câu Đúng/Sai, Tự luận lấy ngẫu nhiên đủ số câu của bài, ưu tiên câu có mọi ý đã gắn dòng.
  */
 export function suggestLessons<C extends LessonCandidate>(topics: readonly LessonTopic[], pool: LessonPool<C>,
     rng: () => number = Math.random) {
@@ -200,13 +203,16 @@ export function suggestLessons<C extends LessonCandidate>(topics: readonly Lesso
             }
             if (need > 0) notes.push(topic.lesson.name + ' · ' + LESSON_TYPE_LABELS[type] + ' ' + COGNITIVE_LEVELS[level] + ': kho thiếu ' + need + ' câu.');
         }
-        if (!topic.trueFalse) continue;
-        const trueFalse = new Map(units.filter(unit => unit.candidate.item.type === 'dung_sai').map(unit => [unit.candidate.item.id, unit.candidate]));
-        const options = shuffle([...trueFalse.values()], rng)
-            .sort((a, b) => lessonUnits(a).filter(unit => !unit.line).length - lessonUnits(b).filter(unit => !unit.line).length)
-            .slice(0, topic.trueFalse);
-        options.forEach(candidate => chosen.add(candidate.item.id));
-        if (options.length < topic.trueFalse) notes.push(topic.lesson.name + ' · Đúng/Sai: kho thiếu ' + (topic.trueFalse - options.length) + ' câu.');
+        for (const type of ['dung_sai', 'written'] as const) {
+            const need = topic.whole[type];
+            if (!need) continue;
+            const questions = new Map(units.filter(unit => unit.candidate.item.type === type).map(unit => [unit.candidate.item.id, unit.candidate]));
+            const options = shuffle([...questions.values()], rng)
+                .sort((a, b) => lessonUnits(a).filter(unit => !unit.line).length - lessonUnits(b).filter(unit => !unit.line).length)
+                .slice(0, need);
+            options.forEach(candidate => chosen.add(candidate.item.id));
+            if (options.length < need) notes.push(topic.lesson.name + ' · ' + LESSON_TYPE_LABELS[type] + ': kho thiếu ' + (need - options.length) + ' câu.');
+        }
     }
     return { chosen, notes };
 }
@@ -229,7 +235,7 @@ export function lessonSelections(allocations: readonly MatrixAllocation[], topic
     for (const { candidate } of sorted) {
         const topic = topics.find(item => item.chapterId === candidate.chapterId && item.lesson.id === candidate.lesson);
         if (!topic) continue;
-        const key = topic.key + '|' + candidate.item.type + (candidate.item.type === 'dung_sai' ? '' : '|' + readCognitiveLevel(candidate.item.level));
+        const key = topic.key + '|' + candidate.item.type + (hasParts(candidate.item.type) ? '' : '|' + readCognitiveLevel(candidate.item.level));
         const list = queues.get(key);
         if (list) list.push(candidate); else queues.set(key, [candidate]);
     }
@@ -237,17 +243,17 @@ export function lessonSelections(allocations: readonly MatrixAllocation[], topic
     const codes = new Map<string, string>();
     const numbers = { trac_nghiem: 0, dung_sai: 0, tu_luan: 0, written: 0 };
     for (const slot of matrixPlanSlots([...allocations])) {
-        if (slot.type === 'written' || !slot.canChoose) continue;
+        if (!slot.canChoose) continue;
         const number = ++numbers[slot.type];
-        const key = slot.chapterId + ':' + slot.topicId + '|' + slot.type + (slot.type === 'dung_sai' ? '' : '|' + readCognitiveLevel(slot.level));
+        const key = slot.chapterId + ':' + slot.topicId + '|' + slot.type + (hasParts(slot.type) ? '' : '|' + readCognitiveLevel(slot.level));
         const candidate = queues.get(key)?.shift();
         if (!candidate) continue;
         codes.set(candidate.item.id, 'C' + number);
         const outcomes = lessonUnits(candidate).map(unit => unit.line ? lessonOutcome(unit.line)
-            : candidate.item.type === 'dung_sai' ? '' : candidate.outcomes?.[0] ?? '');
+            : hasParts(candidate.item.type) ? '' : candidate.outcomes?.[0] ?? '');
         const sources = [...new Set(lessonUnits(candidate).flatMap(unit => unit.line ? [lessonLineSource(unit.line)] : []))];
         selections.push({ slot, item: candidate.item, outcome: outcomes[0], fixedOutcome: true,
-            statementOutcomes: candidate.item.type === 'dung_sai' ? outcomes : undefined, competencies: candidate.competencies,
+            statementOutcomes: hasParts(candidate.item.type) ? outcomes : undefined, competencies: candidate.competencies,
             curriculumSource: sources.join('; ') || undefined, preview: candidate.preview });
     }
     return { selections, codes };

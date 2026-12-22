@@ -1,11 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, FileText, Folder, ListChecks, Pencil, Plus, Scale, TextCursorInput } from 'lucide-react';
+import { ChevronLeft, ChevronRight, FileText, Folder, ListChecks, NotebookPen, Pencil, Plus, Scale, TextCursorInput } from 'lucide-react';
 import type { BlogPost, StudyLesson, StudyQuestionGroup, StudyQuestionType, StudySection } from '../types';
 import { isStudyQuestionGroup, STUDY_QUESTION_GROUPS, STUDY_QUESTION_TYPES, supportsStudyGroups } from '../src/utils/studyLibrary';
 
 export type ChapterStudyGroup = StudyQuestionGroup | 'unclassified';
 
-const typeIcons = { trac_nghiem: ListChecks, dung_sai: Scale, tu_luan: TextCursorInput };
+const typeIcons = { trac_nghiem: ListChecks, dung_sai: Scale, tu_luan: TextCursorInput, written: NotebookPen };
 const focusStyle = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700';
 const titleOrder = new Intl.Collator('vi', { numeric: true, sensitivity: 'base' });
 const addButton = 'inline-flex min-h-9 items-center gap-1.5 rounded-md bg-amber-800 px-2.5 text-xs font-semibold text-white hover:bg-amber-900 ' + focusStyle;
@@ -70,7 +70,7 @@ export default function ChapterStudyList({
   const savingRef = useRef(false);
   const lessonsById = new Map(lessons.map(lesson => [lesson.id, lesson]));
   const postsByLesson = new Map<string, BlogPost[]>();
-  const loosePosts: Record<StudyQuestionType, BlogPost[]> = { trac_nghiem: [], dung_sai: [], tu_luan: [] };
+  const loosePosts: Record<StudyQuestionType, BlogPost[]> = { trac_nghiem: [], dung_sai: [], tu_luan: [], written: [] };
   for (const blog of blogs) {
     const section = blog.studySection;
     if (!section) continue;
@@ -245,7 +245,7 @@ export default function ChapterStudyList({
             <p className="text-xs font-semibold text-amber-800">Vật lý {chapter.grade}</p>
             <h2 id="study-chapter-title" className="mt-1 text-base font-bold text-stone-900">{chapter.name}</h2>
           </div>
-          <div role="group" aria-label="Loại câu trong chương" className="grid gap-2 sm:grid-cols-3">
+          <div role="group" aria-label="Loại câu trong chương" className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
             {STUDY_QUESTION_TYPES.map(({ value, label }) => {
               const Icon = typeIcons[value];
               const active = value === selectedType;

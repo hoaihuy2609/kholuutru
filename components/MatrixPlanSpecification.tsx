@@ -64,7 +64,7 @@ const PARTS = [
     { type: 'trac_nghiem', label: 'Phần I · Trắc nghiệm', short: 'Phần I' },
     { type: 'dung_sai', label: 'Phần II · Đúng/Sai', short: 'Phần II' },
     { type: 'tu_luan', label: 'Phần III · Trả lời ngắn', short: 'Phần III' },
-    { type: 'written', label: 'Tự luận', short: 'Tự luận' },
+    { type: 'written', label: 'Phần IV · Tự luận', short: 'Phần IV' },
 ] as const;
 const partOf = (type: MatrixPlanSlot['type']) => PARTS.find(part => part.type === type) ?? PARTS[3];
 const LEVEL_TONES = ['bg-violet-100 text-violet-950', 'bg-sky-100 text-sky-950', 'bg-amber-100 text-amber-950', 'bg-rose-100 text-rose-950'];
@@ -234,7 +234,7 @@ export default function MatrixPlanSpecification({ allocations, candidates, onCom
     const blocked = emptySlots.filter(slot => !candidates.some(item => !usedIds.has(item.item.id)
         && fitsSlot(slot, choices[slot.id]?.lessonNumber, item, remainingFor(slot))));
     const parts = PARTS.flatMap(part => {
-        const rows = slots.filter(slot => slot.type === part.type && (slot.canChoose || part.type === 'written'));
+        const rows = slots.filter(slot => slot.type === part.type && slot.canChoose);
         return rows.length ? [{ ...part, total: rows.length, done: rows.filter(slot => chosenBySlot.has(slot.id)).length }] : [];
     });
     const complete = !emptySlots.length && !leftovers.length;
@@ -364,7 +364,7 @@ export default function MatrixPlanSpecification({ allocations, candidates, onCom
             : matrixPlanLevelLabel(slot);
         if (!slot.canChoose) return <li key={slot.id} className="flex flex-wrap items-center gap-2 px-3 py-2.5 text-sm text-stone-600">
             <span className="font-semibold text-stone-800">{slot.label}</span>
-            <span>{slot.type === 'written' ? 'Tự luận chưa có trong kho, cần soạn riêng.' : 'Không ghép được thành câu 4 ý, xem mục cần sửa ở trên.'}</span>
+            <span>Không ghép được thành câu 4 ý, xem mục cần sửa ở trên.</span>
         </li>;
         const lessons = textbookLessons(slot.chapterId).map(option => ({
             option, available: candidates.filter(item => fitsSlot(slot, option.number, item)).length,

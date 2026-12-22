@@ -1,5 +1,5 @@
 // SolutionRenderer.tsx
-// Component phía học sinh — tự nhận diện type (tu_luan | dung_sai)
+// Component phía học sinh — tự nhận diện type (tu_luan | dung_sai | trac_nghiem | written)
 // Tương thích ngược với data cũ không có `type`
 //
 // Usage:
@@ -9,7 +9,9 @@
 import React, { useEffect, useMemo, useRef } from "react";
 import katex from "katex";
 import "katex/dist/katex.min.css";
-import { SolutionStep as Step, SolutionStatement as Statement } from '../types';
+import { SolutionStep as Step, SolutionStatement as Statement, StudyQuestionType } from '../types';
+import { isStudyQuestionType } from '../src/utils/studyLibrary';
+import { markingRows, partLabel, partPoints, partTable, pointText, writtenPoints } from '../src/utils/writtenQuestion';
 import { normalizeQuestionImageWidth } from '../src/utils/questionImage';
 import { normalizeQuestionTable, type QuestionTableData } from '../src/utils/questionTable';
 import QuestionTable from './QuestionTable';
@@ -21,7 +23,8 @@ interface Question {
   question_text: string;
   question_latex: string;
   question_table?: QuestionTableData;
-  type?: 'tu_luan' | 'dung_sai' | 'trac_nghiem';
+  type?: StudyQuestionType;
+  source_note?: string;
   solution?: string;
   question_images?: EditableStudyImage[];
   solution_images?: EditableStudyImage[];
@@ -81,13 +84,14 @@ function parseContent(content: string): Question[] | null {
         question_text:  q.question_text  || "",
         question_table: normalizeQuestionTable(q.question_table),
         question_latex: q.question_latex || "",
-        type:           q.type === 'dung_sai' ? 'dung_sai' : q.type === 'trac_nghiem' ? 'trac_nghiem' : 'tu_luan',
+        type:           isStudyQuestionType(q.type) ? q.type : 'tu_luan',
         steps:          q.steps          || [],
         statements:     q.statements     || [],
         choices:        q.choices        || [],
         correctChoice:  q.correctChoice  || '',
         solutionSteps:  q.solutionSteps  || [],
         solution:       q.solution       || "",
+        source_note:    q.source_note    || "",
         ...normalizeIllustration(q),
       }));
     } else {
@@ -443,6 +447,75 @@ function DungSaiRenderer({ question }: { question: Question }) {
   );
 }
 
+/** Hướng dẫn chấm của câu tự luận: Ý, Nội dung, Điểm. */
+export function MarkingGuide({ parts }: { parts: Statement[] }) {
+  const rows = markingRows(parts);
+  if (!rows.length) return null;
+  const cell = 'border border-stone-300 px-2.5 py-1.5 ';
+  return (
+    <div className="overflow-x-auto [&_div]:!text-left">
+      <table className="w-full border-collapse text-left text-[0.95em] [overflow-wrap:anywhere]">
+        <thead className="bg-stone-50">
+          <tr>
+            <th scope="col" className={cell + 'w-10 text-center'}>Ý</th>
+            <th scope="col" className={cell}>Nội dung</th>
+            <th scope="col" className={cell + 'w-16 text-center'}>Điểm</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row, index) => <tr key={index}>
+            {row.first && <td rowSpan={row.span} className={cell + 'text-center font-bold'}>{row.label}</td>}
+            <td className={cell + 'align-top'}><TextWithMath text={row.text} /></td>
+            <td className={cell + 'text-center tabular-nums'}>{pointText(row.points)}</td>
+          </tr>)}
+          <tr className="bg-stone-50 font-bold">
+            <td className={cell} />
+            <td className={cell + 'text-right'}>Tổng</td>
+            <td className={cell + 'text-center tabular-nums'}>{pointText(writtenPoints({ statements: parts }))}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function WrittenPartText({ part }: { part: Statement }) {
+  const table = partTable(part);
+  return <>
+    {part.claim && <TextWithMath text={part.claim} />}
+    {table && <QuestionTable table={table} renderCell={text => <TextWithMath text={text} />} />}
+  </>;
+}
+
+function WrittenRenderer({ question }: { question: Question }) {
+  const parts = question.statements.filter(part => part.claim || part.marking?.length);
+  const images = question.solution_images ?? [];
+  return (
+    <div className="space-y-4">
+      <QuestionHeader question={question} />
+      {parts.length > 0 && <section className={detailPanel}>
+        <h3 className={detailHeading + ' border-b border-stone-100 px-4 py-2.5 sm:px-5'}>Yêu cầu</h3>
+        <ul className="divide-y divide-stone-100">
+          {parts.map((part, index) => (
+            <AnswerRow key={index} label={partLabel(parts, index) || '•'} badge={partPoints(part) > 0
+              ? <span className="shrink-0 rounded-full bg-stone-100 px-2.5 py-1 text-xs font-bold text-stone-700">{pointText(partPoints(part))} điểm</span> : undefined}>
+              <WrittenPartText part={part} />
+            </AnswerRow>
+          ))}
+        </ul>
+      </section>}
+      {(markingRows(parts).length > 0 || question.solution || images.length > 0) && <section className={detailPanel}>
+        <h3 className={detailHeading + ' border-b border-stone-100 bg-amber-50/60 px-4 py-2.5 sm:px-5'}>Hướng dẫn chấm</h3>
+        <div className={detailProse + ' space-y-3 px-4 py-4 sm:px-5'}>
+          <MarkingGuide parts={parts} />
+          <StudyImageText text={question.solution ?? ''} images={images} alt="Hình minh họa hướng dẫn chấm" />
+        </div>
+      </section>}
+      {question.source_note && <p className="px-1 text-sm text-stone-600">{question.source_note}</p>}
+    </div>
+  );
+}
+
 function QuestionBody({ question, compact = false }: { question: Question; compact?: boolean }) {
   const { primary, extra: extraImages } = studyQuestionIllustrations<EditableStudyImage>(question.question_text || '', {
     url: question.image_url, file_id: question.image_telegram_file_id, svg: question.image_svg,
@@ -505,7 +578,7 @@ function QuestionBody({ question, compact = false }: { question: Question; compa
 }
 
 function QuestionHeader({ question }: { question: Question }) {
-  const typeLabel = question.type === 'dung_sai' ? 'Đúng / Sai' : question.type === 'trac_nghiem' ? 'Trắc nghiệm' : 'Trả lời ngắn';
+  const typeLabel = question.type === 'dung_sai' ? 'Đúng / Sai' : question.type === 'trac_nghiem' ? 'Trắc nghiệm' : question.type === 'written' ? 'Tự luận' : 'Trả lời ngắn';
   return (
     <section className={detailPanel}>
       <div className="flex flex-wrap items-center gap-2 bg-stone-50 px-4 py-2.5 sm:px-5">
@@ -525,9 +598,16 @@ export function SolutionQuestionPrompt({ content }: { content: string }) {
     : question.type === 'dung_sai'
       ? question.statements.map(statement => ({ label: statement.label, text: statement.claim, formula: statement.claim_latex }))
       : []).filter(option => option.text || option.formula);
+  const parts = question.type === 'written' ? question.statements : [];
   return (
     <div className="latex-prose space-y-3 [container-type:inline-size]">
       <QuestionBody question={question} compact />
+      {parts.length > 0 && <ul className="space-y-1.5">
+        {parts.map((part, index) => <li key={index} className={partLabel(parts, index) ? 'grid grid-cols-[1.5rem_minmax(0,1fr)] items-start gap-2' : undefined}>
+          {partLabel(parts, index) && <span className="rounded bg-stone-100 text-center text-sm font-bold text-stone-800">{partLabel(parts, index)}.</span>}
+          <div className={detailProse}><WrittenPartText part={part} /></div>
+        </li>)}
+      </ul>}
       {options.length > 0 && <ul className="space-y-1.5">
         {options.map(({ label, text, formula }, index) => (
           <li key={index} className="grid grid-cols-[1.5rem_minmax(0,1fr)] items-start gap-2">
@@ -582,6 +662,8 @@ export function SolutionQuestions({ questions, className = '', imageFiles }: {
             ? <DungSaiRenderer   question={withPreview(q)} />
             : q.type === 'trac_nghiem'
             ? <TracNghiemRenderer question={withPreview(q)} />
+            : q.type === 'written'
+            ? <WrittenRenderer   question={withPreview(q)} />
             : <TuLuanRenderer    question={withPreview(q)} />
           }
         </div>

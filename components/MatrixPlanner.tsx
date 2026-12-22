@@ -6,7 +6,9 @@ import { STUDY_QUESTION_TYPES } from '../src/utils/studyLibrary';
 import type { MatrixCandidate } from './ExamMatrixBuilder';
 import MatrixPlanSpecification from './MatrixPlanSpecification';
 import LessonSpecification from './LessonSpecification';
-import { POINT_STEP, splitColumnPoints, TRUE_FALSE_POINTS } from '../src/utils/matrixPoints';
+import { hasParts } from '../src/utils/cognitiveLevels';
+import { fixedPoints, POINT_STEP, splitColumnPoints } from '../src/utils/matrixPoints';
+import { pointText } from '../src/utils/writtenQuestion';
 import { lessonPool, lessonTopics } from '../src/utils/lessonSpec';
 import { lessonTopicId, specLessons } from '../src/data/lessonLines';
 
@@ -40,20 +42,17 @@ const allChapters: readonly { id: string; name: string; topics: readonly (readon
     ] },
 ];
 
-const allFormats: { value: Exclude<MatrixQuestionType, ''>; label: string }[] = [
-    ...STUDY_QUESTION_TYPES,
-    { value: 'written', label: 'Tự luận' },
-];
-const formatColors: Record<typeof allFormats[number]['value'], { header: string; band: string; body: string }> = {
+const formats: { value: Exclude<MatrixQuestionType, ''>; label: string }[] = STUDY_QUESTION_TYPES;
+const formatColors: Record<typeof formats[number]['value'], { header: string; band: string; body: string }> = {
     trac_nghiem: { header: 'bg-blue-700', band: 'bg-blue-100 text-blue-950', body: 'bg-blue-50' },
     dung_sai: { header: 'bg-violet-700', band: 'bg-violet-100 text-violet-950', body: 'bg-violet-50' },
     tu_luan: { header: 'bg-amber-800', band: 'bg-amber-100 text-amber-950', body: 'bg-amber-50' },
     written: { header: 'bg-emerald-800', band: 'bg-emerald-100 text-emerald-950', body: 'bg-emerald-50' },
 };
 const levels = [1, 2, 3].map(value => ({ value, label: MATRIX_LEVELS[value] }));
-/** Đúng/Sai nhập số câu (một cột); các ý của câu đã chọn tự vào mức của chúng khi xuất. */
-const levelsOf = (type: typeof allFormats[number]['value']) => type === 'dung_sai' ? [{ value: 0, label: 'Số câu' }] : levels;
-const allColumns = allFormats.flatMap(format => levelsOf(format.value).map(level => ({
+/** Đúng/Sai, Tự luận nhập số câu (một cột); các ý của câu đã chọn tự vào mức của chúng khi xuất. */
+const levelsOf = (type: typeof formats[number]['value']) => hasParts(type) ? [{ value: 0, label: 'Số câu' }] : levels;
+const allColumns = formats.flatMap(format => levelsOf(format.value).map(level => ({
     key: format.value + ':' + level.value,
     format: format.label,
     type: format.value,
@@ -68,25 +67,22 @@ const shortAnswerLocked = (chapterId: string, type: string, level: number) =>
 const check = 'size-4 shrink-0 accent-amber-800';
 const maxCount = 99;
 
-export default function MatrixPlanner({ candidates, onCompose, chapterIds, withWritten = true, compact = false }: {
+export default function MatrixPlanner({ candidates, onCompose, chapterIds, compact = false }: {
     candidates: MatrixCandidate[];
     onCompose: (questions: SelectedQuestionItem[]) => void;
     /** Chỉ hiện các chương này (mở sẵn); bỏ trống để hiện mọi chương. */
     chapterIds?: readonly string[];
-    /** Hiện cột Tự luận (kho chưa có câu tự luận). */
-    withWritten?: boolean;
     /** Bản đặc tả gọn, không có phần giới thiệu và tiến độ. */
     compact?: boolean;
 }) {
-    const formats = withWritten ? allFormats : allFormats.filter(format => format.value !== 'written');
     const id = useId();
     const chapters = useMemo(() => chapterIds ? allChapters.filter(chapter => chapterIds.includes(chapter.id)) : allChapters, [chapterIds]);
     /** Mọi chương đều có bản đặc tả theo bài: Trả lời ngắn chỉ còn cột Vận dụng. */
     const shortAnswerApplyOnly = chapters.every(chapter => specLessons(chapter.id).length > 0);
-    const levelsFor = (type: typeof allFormats[number]['value']) =>
+    const levelsFor = (type: typeof formats[number]['value']) =>
         type === 'tu_luan' && shortAnswerApplyOnly ? levels.filter(level => level.value === 3) : levelsOf(type);
-    const columns = allColumns.filter(column => (withWritten || column.type !== 'written')
-        && !(shortAnswerApplyOnly && column.type === 'tu_luan' && column.levelValue !== 3));
+    const columns = allColumns.filter(column => !(shortAnswerApplyOnly && column.type === 'tu_luan' && column.levelValue !== 3));
+    const levelWidth = 58 / columns.filter(column => !hasParts(column.type)).length + '%';
     const [showContents, setShowContents] = useState(true);
     const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set(chapterIds));
     const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
@@ -104,20 +100,20 @@ export default function MatrixPlanner({ candidates, onCompose, chapterIds, withW
     const totals = Object.fromEntries(columns.map(({ key }) =>
         [key, selectedTopics.reduce((sum, [topicId]) => sum + (counts[topicId]?.[key] ?? 0), 0)]));
     const autoPoints = splitColumnPoints(columns.map(({ key, type, levelValue }) => ({ key, type, level: levelValue, count: totals[key] })), scale);
-    const pointOf = (key: string, type: string) => type === 'dung_sai' ? TRUE_FALSE_POINTS : pointEdits[key] ?? autoPoints[key] ?? POINT_STEP;
+    const pointOf = (key: string, type: string) => fixedPoints(type) ?? pointEdits[key] ?? autoPoints[key] ?? POINT_STEP;
     const pointKey = columns.map(({ key, type }) => key + '=' + pointOf(key, type)).join('|');
     const allocations = useMemo(() => selectedChapters.flatMap(chapter =>
         chapter.topics.flatMap(([topicId, topic]) => columns.flatMap(({ key, type, levelValue }) => {
             const count = counts[topicId]?.[key];
             return count ? [{ chapterId: chapter.id, chapter: chapter.name, topicId, topic, type, level: levelValue, count,
-                ...(type === 'dung_sai' ? {} : { points: pointOf(key, type) }) }] : [];
+                ...(hasParts(type) ? {} : { points: pointOf(key, type) }) }] : [];
         }))
     ), [selectedChapters, counts, pointKey]);
     const columnScore = (key: string, type: string) => totals[key] * pointOf(key, type);
     const totalScore = columns.reduce((sum, { key, type }) => sum + columnScore(key, type), 0);
     const levelScore = (level: number) => columns.filter(column => column.levelValue === level).reduce((sum, { key, type }) => sum + columnScore(key, type), 0);
-    const trueFalseScore = columns.filter(column => column.type === 'dung_sai').reduce((sum, { key, type }) => sum + columnScore(key, type), 0);
-    const pointText = (value: number) => String(Math.round(value * 10000) / 10000).replace('.', ',');
+    /** Điểm của các dạng nhập theo số câu: mức độ theo ý của câu được chọn nên chưa chia được theo mức. */
+    const wholeScores = columns.filter(column => hasParts(column.type)).map(({ key, type, format }) => ({ format, score: columnScore(key, type) })).filter(item => item.score > 0);
     /** Bản đặc tả theo bài khi mọi nội dung đã chọn là bài có dòng YCCĐ và kho đã gắn câu vào các dòng đó. */
     const lessonRows = useMemo(() => lessonTopics(allocations), [allocations]);
     const hasAssignments = useMemo(() => {
@@ -206,16 +202,16 @@ export default function MatrixPlanner({ candidates, onCompose, chapterIds, withW
             <section className="min-w-0 rounded-xl border border-stone-200 bg-white" aria-labelledby={id + '-title'}>
                 <div className="space-y-1 px-4 py-3">
                     <h2 id={id + '-title'} className="font-bold">Ma trận đề kiểm tra</h2>
-                    <p className="text-sm text-stone-600">Chọn nội dung bên trái rồi nhập số câu theo từng mức độ. Riêng Đúng/Sai nhập số câu; các ý a, b, c, d của câu được chọn tự nằm ở mức của chúng.</p>
+                    <p className="text-sm text-stone-600">Chọn nội dung bên trái rồi nhập số câu theo từng mức độ. Riêng Đúng/Sai và Tự luận nhập số câu; các ý a, b, c, d của câu được chọn tự nằm ở mức của chúng.</p>
                 </div>
                 <div className="overflow-x-auto rounded-b-xl" tabIndex={0} role="region" aria-label="Bảng phân số câu theo mức độ" data-tour="matrix-table">
-                    <table className={'w-full table-fixed border-separate border-spacing-0 text-sm ' + (withWritten ? 'min-w-[1080px]' : 'min-w-[840px]')}>
+                    <table className={'w-full table-fixed border-separate border-spacing-0 text-sm ' + (shortAnswerApplyOnly ? 'min-w-[880px]' : 'min-w-[1040px]')}>
                         <colgroup>
                             <col className="w-[10%]" />
                             <col className="w-[14%]" />
                         </colgroup>
                         {formats.map(format => <colgroup key={format.value}>
-                            {levelsFor(format.value).map(level => <col key={level.value} className={format.value === 'dung_sai' ? 'w-[9%]' : withWritten ? 'w-[7.0833%]' : 'w-[11.1667%]'} />)}
+                            {levelsFor(format.value).map(level => <col key={level.value} style={{ width: hasParts(format.value) ? '9%' : levelWidth }} />)}
                         </colgroup>)}
                         <thead className="bg-stone-100 text-stone-800" data-tour="matrix-rows">
                             <tr>
@@ -280,7 +276,7 @@ export default function MatrixPlanner({ candidates, onCompose, chapterIds, withW
                             <tr>
                                 <th scope="row" colSpan={2} className={cell + ' text-left'}>Điểm mỗi câu</th>
                                 {columns.map(({ key, type, format, level, colors }) => <td key={key} className={cell + ' ' + colors.body}>
-                                    {type === 'dung_sai' ? <span title="Theo quy định của Bộ GD&ĐT: chấm theo số ý đúng">{pointText(TRUE_FALSE_POINTS)}</span>
+                                    {hasParts(type) ? <span title={type === 'dung_sai' ? 'Theo quy định của Bộ GD&ĐT: chấm theo số ý đúng' : 'Tổng điểm hướng dẫn chấm của mỗi câu tự luận trong kho'}>{pointText(fixedPoints(type)!)}</span>
                                         : <input type="text" inputMode="decimal" aria-label={'Điểm mỗi câu · ' + format + ' · ' + level}
                                             className={'h-9 w-full min-w-0 rounded-md border bg-white px-1 text-center tabular-nums focus:border-amber-700 focus:outline-none focus:ring-1 focus:ring-amber-700 '
                                                 + (pointEdits[key] !== undefined ? 'border-amber-600' : 'border-stone-300')}
@@ -313,7 +309,7 @@ export default function MatrixPlanner({ candidates, onCompose, chapterIds, withW
                                 <td colSpan={columns.length + 2} className="border-b border-stone-200 bg-white px-3 py-2.5 text-left text-sm font-normal" data-tour="matrix-total">
                                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                                         {[1, 2, 3].map(level => <span key={level}>{MATRIX_LEVELS[level]}: <strong>{pointText(levelScore(level))}</strong> điểm{totalScore ? ' (' + pointText(Math.round(levelScore(level) / totalScore * 1000) / 10) + '%)' : ''}</span>)}
-                                        {trueFalseScore > 0 && <span className="text-stone-600">Đúng/Sai: <strong>{pointText(trueFalseScore)}</strong> điểm (mức theo ý của câu được chọn)</span>}
+                                        {wholeScores.length > 0 && <span className="text-stone-600">{wholeScores.map(({ format, score }, index) => <Fragment key={format}>{index > 0 && ' · '}{format}: <strong>{pointText(score)}</strong> điểm</Fragment>)} (mức theo ý của câu được chọn)</span>}
                                         <span className="ml-auto inline-flex flex-wrap items-center gap-2">
                                             <span className={'font-semibold ' + (Math.abs(totalScore - scale) < 1e-9 ? 'text-emerald-800' : 'text-amber-800')}>Tổng: {pointText(totalScore)} /</span>
                                             <input type="number" min={1} step={0.5} aria-label="Thang điểm" value={scale}

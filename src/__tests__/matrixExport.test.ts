@@ -57,6 +57,28 @@ describe('matrix and specification export', () => {
         expect(short.issues).toContain('Phần II - C2: chưa chọn câu.');
     });
 
+    it('puts every part of a written question at its own level with the points of its marking guide', () => {
+        const allocations = [{ ...allocation, type: 'written' as const, level: 0, count: 2 }];
+        const marking = (...points: number[]) => points.map((value, index) => ({ text: 'Bước ' + index, points: value }));
+        const [first, second] = matrixPlanSlots(allocations);
+        const item = (id: string, statements: unknown[]) => ({ id, questionNo: id, qText: 'Đề', type: 'written' as const, level: 0, statements }) as MatrixExportSelection['item'];
+        const selections: MatrixExportSelection[] = [
+            { slot: first, outcome: '', statementOutcomes: ['A', 'B', 'C'], item: item('w1', [
+                { label: 'a', claim: 'Giải thích', cognitive_level: 2, marking: marking(0.5) },
+                { label: 'b', claim: 'Tính công', cognitive_level: 3, marking: marking(0.25, 0.25) },
+                { label: 'c', claim: 'Tính lực', cognitive_level: 3, marking: marking(0.25, 0.25) }]) },
+            { slot: second, outcome: '', statementOutcomes: ['D'], item: item('w2', [{ label: 'a', claim: 'Tính độ cao', cognitive_level: 3, marking: marking(0.5, 0.5, 0.5) }]) },
+        ];
+        const result = buildMatrixExport(allocations, selections, { ...defaultMatrixExportSettings(), targetScore: 3 });
+        expect(result.issues).toEqual([]);
+        expect(result).toMatchObject({ questionCount: 2, totalScore: 3 });
+        expect(result.units.map(unit => [unit.fullReference, unit.level, unit.points, unit.outcome])).toEqual([
+            ['Phần IV - C1a', 2, 0.5, 'A'], ['Phần IV - C1b', 3, 0.5, 'B'], ['Phần IV - C1c', 3, 0.5, 'C'], ['Phần IV - C2', 3, 1.5, 'D']]);
+        expect(result.topics[0].actual.written).toEqual([0, 0, 1, 3]);
+        const unmarked = buildMatrixExport(allocations, [{ ...selections[1], item: item('w3', [{ label: 'a', claim: 'X', cognitive_level: 3 }]) }], defaultMatrixExportSettings());
+        expect(unmarked.issues.join(' ')).toContain('chưa có điểm trong hướng dẫn chấm');
+    });
+
     it('uses the actual statement order for mixed levels and requires a separate reviewed outcome for every statement', () => {
         const allocations = [
             { ...allocation, type: 'dung_sai' as const, level: 1, count: 2 },
@@ -78,13 +100,13 @@ describe('matrix and specification export', () => {
         expect(result.topics[0].actual.dung_sai).toEqual([0, 2, 1, 1]);
     });
 
-    it('does not silently finalize missing selections, incomplete true-false groups or unsupported essay allocations', () => {
+    it('does not silently finalize missing selections, incomplete true-false groups or written questions', () => {
         const allocations = [allocation, { ...allocation, type: 'dung_sai' as const, count: 3 },
             { ...allocation, type: 'written' as const, count: 1 }];
         const result = buildMatrixExport(allocations, [], defaultMatrixExportSettings());
         expect(result.issues.join(' ')).toContain('Phần I - C1: chưa chọn câu');
         expect(result.issues.join(' ')).toContain('3 ý Đúng/Sai');
-        expect(result.issues.join(' ')).toContain('tự luận');
+        expect(result.issues.join(' ')).toContain('Phần IV - C1: chưa chọn câu');
         expect(result.questionCount).toBe(0);
         expect(result.totalScore).toBe(0);
     });
