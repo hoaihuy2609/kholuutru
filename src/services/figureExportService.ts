@@ -9,7 +9,8 @@ const MAX_SIDE = 1000;
 
 /** Tải một ảnh trong kho, thu về cỡ vừa đủ xem rõ và đổi thành data URL để kèm vào file. */
 async function readImage(src: string): Promise<string> {
-  const response = await fetch(src, { signal: AbortSignal.timeout(30_000) });
+  // Ảnh đã xem trên web nằm trong bộ nhớ đệm mà không kèm quyền đọc cho trang này, nên phải tải lại từ máy chủ.
+  const response = await fetch(src, { cache: 'no-store', signal: AbortSignal.timeout(30_000) });
   if (!response.ok) throw new Error('Không tải được ảnh.');
   const bitmap = await createImageBitmap(await response.blob());
   try {
