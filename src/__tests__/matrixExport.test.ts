@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildMatrixExport, defaultMatrixExportSettings, matrixSpecificationRows, type MatrixExportSelection } from '../utils/matrixExport';
-import { matrixExportHtml } from '../utils/matrixExportPrint';
+import { matrixExportHtml, specificationPages } from '../utils/matrixExportPrint';
 import { matrixPlanSlots, type MatrixAllocation } from '../utils/matrixPlan';
 
 const allocation: MatrixAllocation = { chapterId: 'g10-ch3', chapter: 'Công, năng lượng, công suất',
@@ -153,8 +153,8 @@ describe('matrix and specification export', () => {
         expect(html).toContain('A4 landscape');
         expect(html).toContain('table-header-group');
         expect(html).toContain('rowspan="2"');
-        // A content keeps one frame: the second row of the same content leaves its number and name cells empty.
-        expect(html).toContain('<td class="merged"></td>');
+        // A content keeps one frame: its number and name span the level heading and both requirement rows.
+        expect(html.match(/class="topic" rowspan="3"/g)).toHaveLength(2);
         expect(html).not.toContain('(tiếp)');
         expect(matrixExportHtml(result, true)).toContain('BẢN NHÁP');
         expect(html).not.toContain('BẢN NHÁP');
@@ -177,6 +177,19 @@ describe('matrix and specification export', () => {
         expect(html).toContain('Số câu/ý [năng lực]');
         expect(html).toContain('<dt>[2.4]</dt><dd>Thực hiện kế hoạch.</dd>');
         expect(html).not.toContain('[3.1]');
+    });
+
+    it('starts a new specification page when the next block does not fit, counting the height of the lesson name', () => {
+        const block = (height: number, topic?: number, topicHeight = 0) => ({ height, topic, topicHeight });
+        expect(specificationPages([], 100, 100)).toEqual([]);
+        expect(specificationPages([block(40, 0), block(40, 0), block(20, 1)], 100, 100)).toEqual([0]);
+        // Trang đầu chật hơn vì có tiêu đề; mỗi trang sau tính lại từ đầu.
+        expect(specificationPages([block(40, 0), block(40, 0), block(60, 1), block(40, 1), block(1)], 70, 100)).toEqual([0, 1, 3]);
+        // Tên bài cao hơn các hàng của bài thì khung lấy theo tên bài.
+        expect(specificationPages([block(20, 0, 50), block(60, 1)], 100, 100)).toEqual([0, 1]);
+        expect(specificationPages([block(60, 0), block(20, 1, 50)], 100, 100)).toEqual([0, 1]);
+        // Khối cao hơn cả trang vẫn được xếp, không lặp vô hạn.
+        expect(specificationPages([block(300, 0), block(10, 0)], 100, 100)).toEqual([0, 1]);
     });
 
     it('splits one question into its own requirement row when its outcome is typed differently, and merges it back on equal text', () => {
