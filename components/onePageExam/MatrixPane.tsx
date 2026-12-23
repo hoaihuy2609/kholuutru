@@ -91,11 +91,11 @@ function Structure({ plan, mixed, scale, auto, setAuto, onPlan }: { plan: Plan; 
     </section>;
 }
 
-export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelect, wanted, auto, setAuto, onPlan, onCell, onQuestion, onAdd, points, setPoints, scale, setScale, outcomes, ratioOn, setRatioOn, ratio, setRatio, duration, setDuration, onMake, onFrame, onEmpty }: {
+export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelect, wanted, auto, setAuto, onPlan, onCell, onQuestion, onAdd, points, scale, outcomes, ratioOn, setRatioOn, ratio, setRatio, onMake, onFrame, onEmpty }: {
     bank: Bank; exam: Exam; chosen: readonly string[]; lessons: readonly number[]; onLesson: (lesson: number, on: boolean) => void;
     sel?: Sel; onSelect: (sel?: Sel) => void; wanted: Wanted; auto: boolean; setAuto: (value: boolean) => void; onPlan: (plan: Plan, edited?: QType) => void; onCell: (lesson: number, col: string, count: number) => void; onQuestion: (id: string) => void; onAdd: (sel: Sel) => void;
-    points: Points; setPoints: (points: Points) => void; scale: number; setScale: (value: number) => void; outcomes: Record<string, string>;
-    ratioOn: boolean; setRatioOn: (value: boolean) => void; ratio: Ratio; setRatio: (value: Ratio) => void; duration: number; setDuration: (value: number) => void;
+    points: Points; scale: number; outcomes: Record<string, string>;
+    ratioOn: boolean; setRatioOn: (value: boolean) => void; ratio: Ratio; setRatio: (value: Ratio) => void;
     onMake: () => void; onFrame: () => void; onEmpty: () => void;
 }) {
     const { doc, counts } = exam;
@@ -160,14 +160,14 @@ export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelec
                 : <p id="mt-o" className="text-sm text-stone-700">Chưa chọn ô nào. Bấm một ô trong ma trận, hoặc bấm một câu trong đề.</p>}
         </section>
 
-        <More count={TYPES.reduce((sum, { type }) => sum + wanted[type], 0)} chosen={chosen} points={points} setPoints={setPoints} scale={scale} setScale={setScale} ratioOn={ratioOn} setRatioOn={setRatioOn} ratio={ratio} setRatio={setRatio} duration={duration} setDuration={setDuration} onMake={onMake} onFrame={onFrame} onEmpty={onEmpty} />
+        <More count={TYPES.reduce((sum, { type }) => sum + wanted[type], 0)} chosen={chosen} ratioOn={ratioOn} setRatioOn={setRatioOn} ratio={ratio} setRatio={setRatio} onMake={onMake} onFrame={onFrame} onEmpty={onEmpty} />
     </div>;
 }
 
-/** Các chức năng ít dùng hơn: đặt lại số câu cả đề, tỉ lệ mức độ, điểm mỗi câu. */
-function More({ count, chosen, points, setPoints, scale, setScale, ratioOn, setRatioOn, ratio, setRatio, duration, setDuration, onMake, onFrame, onEmpty }: {
-    count: number; chosen: readonly string[]; points: Points; setPoints: (points: Points) => void; scale: number; setScale: (value: number) => void;
-    ratioOn: boolean; setRatioOn: (value: boolean) => void; ratio: Ratio; setRatio: (value: Ratio) => void; duration: number; setDuration: (value: number) => void;
+/** Các chức năng ít dùng hơn: tỉ lệ mức độ, chia giúp, đặt lại số câu, xóa hết câu. */
+function More({ count, chosen, ratioOn, setRatioOn, ratio, setRatio, onMake, onFrame, onEmpty }: {
+    count: number; chosen: readonly string[];
+    ratioOn: boolean; setRatioOn: (value: boolean) => void; ratio: Ratio; setRatio: (value: Ratio) => void;
     onMake: () => void; onFrame: () => void; onEmpty: () => void;
 }) {
     const setLevel = (index: 0 | 1, value: number) => { const next: Ratio = [...ratio]; next[index] = Math.min(100 - ratio[index ? 0 : 1], value); next[2] = 100 - next[0] - next[1]; setRatio(next); };
@@ -184,11 +184,6 @@ function More({ count, chosen, points, setPoints, scale, setScale, ratioOn, setR
                 <button type="button" className={button + ' w-full'} onClick={onFrame}><Wand2 aria-hidden="true" className="size-4" />Đưa bảng 1 về khung mẫu 12 – 2 – 4 – 2</button>
                 <button type="button" className={button + ' w-full'} disabled={!chosen.length} onClick={onEmpty}><RotateCcw aria-hidden="true" className="size-4" />Xóa hết câu trong ma trận</button>
                 <p className="text-xs text-stone-600">Khung mẫu lấy điểm từng phần (3 – 2 – 2 – 3) và mức độ (40 – 30 – 30) theo phụ lục tham khảo của Công văn 7991. Sửa số nào cũng được.</p></div>
-            <div className="space-y-2.5 border-t border-stone-200 pt-3"><h3 className="text-sm font-bold">Điểm và thời gian</h3>
-                {COLS.filter(col => col.type === 'trac_nghiem').map(col => <div key={col.key} className={row}><span>Trắc nghiệm, {col.label}</span><Stepper label={'Điểm mỗi câu, Trắc nghiệm, ' + col.label} value={pointOf(col, points)} step={0.25} min={0.05} max={10} onChange={value => setPoints({ ...points, [col.key]: value })} /></div>)}
-                <p className="text-xs text-stone-600">Chỉ dùng khi muốn câu trắc nghiệm mỗi mức một điểm khác nhau.</p>
-                <div className={row}><span>Thang điểm</span><Stepper label="Thang điểm" value={scale} min={1} max={100} onChange={setScale} /></div>
-                <div className={row}><span>Thời gian (phút)</span><Stepper label="Thời gian làm bài (phút)" value={duration} step={5} min={5} max={180} onChange={setDuration} /></div></div>
         </div>
     </details>;
 }
