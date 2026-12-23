@@ -12,6 +12,8 @@ export interface Mix { count: number; questions: boolean; choices: boolean; stat
 type File = 'de' | 'dapan' | 'matran';
 
 const PREVIEW_CSS = EXAM_CSS + ':host{display:block}.page{background:#fff;position:relative;margin:0 auto!important;box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 1px #e7e5e4}[style*="page-break-before: always"],[style*="break-before: page"]{border-top:1px dashed #a8a29e;padding-top:18mm}';
+/** Mỗi file một phần tùy chỉnh riêng, chỉ hiện phần của file đang xem. */
+const EXTRAS: Record<File, string> = { de: 'Tùy chỉnh đề', dapan: 'Tùy chỉnh đáp án', matran: 'Tùy chỉnh ma trận, đặc tả' };
 const column = 'min-[900px]:max-h-[calc(100dvh-93px)] min-[900px]:overflow-y-auto min-[900px]:overscroll-contain';
 const SPEC_CSS = ':host{display:block;overflow-x:auto}.page{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 1px #e7e5e4}';
 
@@ -82,47 +84,52 @@ export function DownloadDialog({ exam, scale, missing, extraCount, config, shown
                 </section>
 
                 <details className={card + ' group'}>
-                    <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-4 text-sm font-bold [&::-webkit-details-marker]:hidden">Tùy chỉnh thêm <span className="ml-2 mr-auto font-normal text-stone-600">không bắt buộc</span><ChevronDown aria-hidden="true" className="size-4 group-open:rotate-180" /></summary>
+                    <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between px-4 text-sm font-bold [&::-webkit-details-marker]:hidden">{EXTRAS[view]} <span className="ml-2 mr-auto font-normal text-stone-600">không bắt buộc</span><ChevronDown aria-hidden="true" className="size-4 group-open:rotate-180" /></summary>
                     <div className="space-y-4 px-4 pb-4">
-                        <Group title="Màu và phông chữ">
-                            <label className="flex items-center justify-between gap-3 text-sm">Màu tiêu đề<input type="color" className="h-9 w-14 cursor-pointer rounded border border-stone-300 bg-white p-0.5" value={config.isCustomColor ? config.customColor : config.themeColor} onChange={event => setConfig({ isCustomColor: true, customColor: event.target.value })} /></label>
-                            <label className="flex items-center justify-between gap-3 text-sm">Màu công thức<input type="color" className="h-9 w-14 cursor-pointer rounded border border-stone-300 bg-white p-0.5" value={config.mathColor} onChange={event => setConfig({ mathColor: event.target.value })} /></label>
-                            <label className="block text-sm">Phông chữ<select className={field + ' mt-1'} value={config.mathFont} onChange={event => setConfig({ mathFont: event.target.value })}><option value="Latin Modern">Latin Modern (Chuẩn Overleaf)</option><option>Times New Roman</option><option value="Computer Modern">Computer Modern (Cổ điển)</option></select></label>
-                        </Group>
-                        <Group title="Khung đề">
-                            <Toggle checked={config.enableBox} onChange={value => setConfig({ enableBox: value })} label="In đầu đề (sở, trường, tên bài)" />
-                            <Toggle checked={config.enableSectionTitles} onChange={value => setConfig({ enableSectionTitles: value })} label="In tiêu đề từng phần" hint="Tắt thì câu được đánh số liền từ đầu đến cuối" />
-                            {config.enableSectionTitles && <Toggle checked={extra.partPoints} onChange={value => setExtra({ partPoints: value })} label="Ghi điểm cạnh tiêu đề phần" />}
-                            <Toggle checked={config.shortAnswerBoxes} onChange={value => setConfig({ shortAnswerBoxes: value })} label="Kẻ ô ghi đáp số (Trả lời ngắn)" />
-                            <Toggle checked={config.enableWatermark} onChange={value => setConfig({ enableWatermark: value })} label="In hình mờ" />
-                            {config.enableWatermark && text('watermarkText', 'Chữ của hình mờ')}
-                            {text('questionPrefix', 'Chữ đứng trước số câu', 'Câu')}
-                        </Group>
-                        {config.enableSectionTitles && <Group title="Chữ của tiêu đề phần">
-                            {text('choice4Title', 'Phần I')}{text('choice4Note', 'Hướng dẫn phần I')}{text('trueFalseTitle', 'Phần II')}{text('trueFalseNote', 'Hướng dẫn phần II')}
-                            {text('shortAnswerTitle', 'Phần III')}{text('shortAnswerNote', 'Hướng dẫn phần III')}{text('writtenTitle', 'Phần IV')}{text('writtenNote', 'Hướng dẫn phần IV')}
-                        </Group>}
-                        <Group title="Cách trộn đề">
-                            <Toggle checked={mix.questions} onChange={value => setMix({ questions: value })} label="Đổi thứ tự câu trong từng phần" hint="Phần IV giữ nguyên ở mọi mã đề" />
-                            <Toggle checked={mix.choices} onChange={value => setMix({ choices: value })} label="Đổi chỗ phương án A, B, C, D" />
-                            <Toggle checked={mix.statements} onChange={value => setMix({ statements: value })} label="Đổi chỗ ý a, b, c, d (Đúng/Sai)" hint="Chỉ bật khi các ý không dùng kết quả của nhau" />
-                            {mix.questions && SHUFFLE_PARTS.filter(({ type }) => !isFixedPart(type) && partCount(type) > 1).map(({ type, part }) => <label key={type} className="flex items-center gap-2 text-sm">Phần {part}, giữ yên câu
-                                <input type="text" inputMode="numeric" className={field + ' min-w-0 flex-1'} value={mix.keep[type] ?? ''} placeholder={'ví dụ: 1, ' + partCount(type)} onChange={event => setMix({ keep: { ...mix.keep, [type]: event.target.value } })} /></label>)}
-                            <button type="button" className={button} onClick={() => setMix({ seed: Math.floor(Math.random() * 1e9) })}><Shuffle aria-hidden="true" className="size-4" />Trộn lại</button>
-                        </Group>
-                        <Group title="Thêm vào ma trận và bản đặc tả">
+                        {view === 'de' && <>
+                            <Group title="Màu và phông chữ">
+                                <label className="flex items-center justify-between gap-3 text-sm">Màu tiêu đề<input type="color" className="h-9 w-14 cursor-pointer rounded border border-stone-300 bg-white p-0.5" value={config.isCustomColor ? config.customColor : config.themeColor} onChange={event => setConfig({ isCustomColor: true, customColor: event.target.value })} /></label>
+                                <label className="flex items-center justify-between gap-3 text-sm">Màu công thức<input type="color" className="h-9 w-14 cursor-pointer rounded border border-stone-300 bg-white p-0.5" value={config.mathColor} onChange={event => setConfig({ mathColor: event.target.value })} /></label>
+                                <label className="block text-sm">Phông chữ<select className={field + ' mt-1'} value={config.mathFont} onChange={event => setConfig({ mathFont: event.target.value })}><option value="Latin Modern">Latin Modern (Chuẩn Overleaf)</option><option>Times New Roman</option><option value="Computer Modern">Computer Modern (Cổ điển)</option></select></label>
+                            </Group>
+                            <Group title="Khung đề">
+                                <Toggle checked={config.enableBox} onChange={value => setConfig({ enableBox: value })} label="In đầu đề (sở, trường, tên bài)" />
+                                <Toggle checked={config.enableSectionTitles} onChange={value => setConfig({ enableSectionTitles: value })} label="In tiêu đề từng phần" hint="Tắt thì câu được đánh số liền từ đầu đến cuối" />
+                                {config.enableSectionTitles && <Toggle checked={extra.partPoints} onChange={value => setExtra({ partPoints: value })} label="Ghi điểm cạnh tiêu đề phần" />}
+                                <Toggle checked={config.shortAnswerBoxes} onChange={value => setConfig({ shortAnswerBoxes: value })} label="Kẻ ô ghi đáp số (Trả lời ngắn)" />
+                                <Toggle checked={config.enableWatermark} onChange={value => setConfig({ enableWatermark: value })} label="In hình mờ" />
+                                {config.enableWatermark && text('watermarkText', 'Chữ của hình mờ')}
+                                {text('questionPrefix', 'Chữ đứng trước số câu', 'Câu')}
+                            </Group>
+                            {config.enableSectionTitles && <Group title="Chữ của tiêu đề phần">
+                                {text('choice4Title', 'Phần I')}{text('choice4Note', 'Hướng dẫn phần I')}{text('trueFalseTitle', 'Phần II')}{text('trueFalseNote', 'Hướng dẫn phần II')}
+                                {text('shortAnswerTitle', 'Phần III')}{text('shortAnswerNote', 'Hướng dẫn phần III')}{text('writtenTitle', 'Phần IV')}{text('writtenNote', 'Hướng dẫn phần IV')}
+                            </Group>}
+                            <Group title="Cách trộn đề">
+                                <Toggle checked={mix.questions} onChange={value => setMix({ questions: value })} label="Đổi thứ tự câu trong từng phần" hint="Phần IV giữ nguyên ở mọi mã đề" />
+                                <Toggle checked={mix.choices} onChange={value => setMix({ choices: value })} label="Đổi chỗ phương án A, B, C, D" />
+                                <Toggle checked={mix.statements} onChange={value => setMix({ statements: value })} label="Đổi chỗ ý a, b, c, d (Đúng/Sai)" hint="Chỉ bật khi các ý không dùng kết quả của nhau" />
+                                {mix.questions && SHUFFLE_PARTS.filter(({ type }) => !isFixedPart(type) && partCount(type) > 1).map(({ type, part }) => <label key={type} className="flex items-center gap-2 text-sm">Phần {part}, giữ yên câu
+                                    <input type="text" inputMode="numeric" className={field + ' min-w-0 flex-1'} value={mix.keep[type] ?? ''} placeholder={'ví dụ: 1, ' + partCount(type)} onChange={event => setMix({ keep: { ...mix.keep, [type]: event.target.value } })} /></label>)}
+                                <button type="button" className={button} onClick={() => setMix({ seed: Math.floor(Math.random() * 1e9) })}><Shuffle aria-hidden="true" className="size-4" />Trộn lại</button>
+                            </Group>
+                            <Group title="Khác">
+                                <div className="flex flex-wrap gap-2">
+                                    <button type="button" className={button} onClick={() => { const tex = generateExamLatex(current?.questions ?? items, { ...style, ...(current ? { examCode: current.code } : {}), exportAnswerTable: true, exportDetailedSolution: true });
+                                        navigator.clipboard?.writeText(tex).then(() => setCopied('ok'), () => setCopied('loi')) ?? setCopied('loi'); setTimeout(() => setCopied(''), 2500); }}>{copied === 'ok' ? <Check aria-hidden="true" className="size-4" /> : <Copy aria-hidden="true" className="size-4" />}<span aria-live="polite">{copied === 'ok' ? 'Đã copy' : copied === 'loi' ? 'Không copy được' : 'Copy mã nguồn'}</span></button>
+                                    <button type="button" className={button} onClick={() => downloadTexFile(generateExamLatex(items, { ...style, exportAnswerTable: true, exportDetailedSolution: true }), 'De_Thi_Ma_' + shown.examCode + '.tex')}><Download aria-hidden="true" className="size-4" />Tải mã nguồn .tex</button>
+                                    <button type="button" className={button} onClick={() => openInOverleaf(generateExamLatex(items, { ...style, exportAnswerTable: true, exportDetailedSolution: true }))}>Mở bằng Overleaf</button>
+                                    <button type="button" className={button} onClick={() => { const { headerTitle, schoolName, examName, subject, duration, examCode } = config; setConfig({ ...DEFAULT_EXAM_STYLE, mathFont: 'Latin Modern', headerTitle, schoolName, examName, subject, duration, examCode }); }}>Khôi phục mặc định</button></div>
+                            </Group>
+                        </>}
+                        {/* Đáp án lấy màu, chữ và thứ tự câu của đề nên các ô đó chỉ nằm ở phần của đề. */}
+                        {view === 'dapan' && <div className="space-y-3 border-t border-stone-200 pt-3">
+                            <Toggle checked={extra.detailed} onChange={value => setExtra({ detailed: value })} label="Đáp án kèm lời giải từng câu" hint="Tắt thì chỉ còn bảng đáp án" />
+                            <p className="text-sm text-stone-700">Phông chữ, màu, tiêu đề phần và cách trộn lấy theo đề. <button type="button" className="font-semibold text-amber-900 underline underline-offset-2" onClick={() => setView('de')}>Chỉnh ở phần đề</button></p></div>}
+                        {view === 'matran' && <Group title="Thêm vào ma trận và bản đặc tả">
                             <label className="block text-sm font-semibold">Thời điểm kiểm tra<input className={field + ' mt-1 font-normal'} value={extra.assessmentTime} placeholder="Ví dụ: Giữa học kì II, năm học 2026–2027" onChange={event => setExtra({ assessmentTime: event.target.value })} /></label>
                             <label className="block text-sm font-semibold">Phạm vi kiến thức<textarea rows={2} className={field + ' mt-1 font-normal'} value={extra.scope} placeholder="Để trống thì lấy tên chương" onChange={event => setExtra({ scope: event.target.value })} /></label>
-                        </Group>
-                        <Group title="Khác">
-                            <Toggle checked={extra.detailed} onChange={value => setExtra({ detailed: value })} label="Đáp án kèm lời giải từng câu" hint="Tắt thì chỉ còn bảng đáp án" />
-                            <div className="flex flex-wrap gap-2">
-                                <button type="button" className={button} onClick={() => { const tex = generateExamLatex(current?.questions ?? items, { ...style, ...(current ? { examCode: current.code } : {}), exportAnswerTable: true, exportDetailedSolution: true });
-                                    navigator.clipboard?.writeText(tex).then(() => setCopied('ok'), () => setCopied('loi')) ?? setCopied('loi'); setTimeout(() => setCopied(''), 2500); }}>{copied === 'ok' ? <Check aria-hidden="true" className="size-4" /> : <Copy aria-hidden="true" className="size-4" />}<span aria-live="polite">{copied === 'ok' ? 'Đã copy' : copied === 'loi' ? 'Không copy được' : 'Copy mã nguồn'}</span></button>
-                                <button type="button" className={button} onClick={() => downloadTexFile(generateExamLatex(items, { ...style, exportAnswerTable: true, exportDetailedSolution: true }), 'De_Thi_Ma_' + shown.examCode + '.tex')}><Download aria-hidden="true" className="size-4" />Tải mã nguồn .tex</button>
-                                <button type="button" className={button} onClick={() => openInOverleaf(generateExamLatex(items, { ...style, exportAnswerTable: true, exportDetailedSolution: true }))}>Mở bằng Overleaf</button>
-                                <button type="button" className={button} onClick={() => { const { headerTitle, schoolName, examName, subject, duration, examCode } = config; setConfig({ ...DEFAULT_EXAM_STYLE, mathFont: 'Latin Modern', headerTitle, schoolName, examName, subject, duration, examCode }); }}>Khôi phục mặc định</button></div>
-                        </Group>
+                        </Group>}
                     </div>
                 </details>
             </div>
