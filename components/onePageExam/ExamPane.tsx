@@ -8,6 +8,7 @@ import { cellName, goalsOf, LEVEL_SHORT, TYPES, typeOf, type Bank, type Exam, ty
 import { dropPart, partTotal, restorePart, setPart, setStep, type Mark, type Marks } from '../../src/utils/essayMarks';
 import { MARKING_STEP } from '../../src/utils/writtenQuestion';
 import { EXAM_CSS, examBody, Paper, questionHtml, solutionHtml, specParts, withPartPoints } from './Paper';
+import { originalImageSize } from './ImageSizeBar';
 import { button, card, vn } from './controls';
 
 export type View = 'de' | 'dacta';
@@ -59,7 +60,7 @@ export function ExamPane({ bar, bank, exam, config, partPoints, view, setView, s
     bar: HTMLElement | null;
     bank: Bank; exam: Exam; config: ExamStyleConfig; partPoints: boolean; view: View; setView: (view: View) => void; sel?: Sel; onSelect: (id: string) => void;
     flash: Flash; showAnswers: boolean; setShowAnswers: (value: boolean) => void; outcomes: Record<string, string>; marks: Marks;
-    onPick: (id: string) => void; onRemove: (id: string) => void; onAdd: (type: QType) => void; onImage: (id: string, src: string, label: string) => void;
+    onPick: (id: string) => void; onRemove: (id: string) => void; onAdd: (type: QType) => void; onImage: (id: string, src: string, label: string, original: number) => void;
     onHeader: () => void; onTwin: () => void; onOutcome: (keys: string[], text: string) => void; onJump: (id: string) => void; hasEdits: boolean; onClearEdits: () => void;
     /** Đổi điểm hoặc bỏ ý của một câu tự luận; `most` là điểm cao nhất của một câu. */
     onMark: (id: string, mark: Mark, text: string, warn?: string) => void; onSay: (text: string) => void; most: number;
@@ -220,7 +221,7 @@ export function ExamPane({ bar, bank, exam, config, partPoints, view, setView, s
             if (!block || target.closest('.answer')) return;
             const id = block.dataset.questionId!, image = target.closest('img');
             act.current.onSelect(id);
-            if (image) act.current.onImage(id, image.getAttribute('src') ?? '', 'Câu ' + exam.numbers.get(id));
+            if (image) act.current.onImage(id, image.getAttribute('src') ?? '', 'Câu ' + exam.numbers.get(id), originalImageSize(image));
         };
         // Gõ xong rời ô thì nhận điểm. Đề vẽ lại lúc đó, nên nếu đang bấm một nút trong đề thì nhận điểm trước rồi bấm lại đúng nút ấy.
         let waiting: (() => void) | undefined, pressed = false;

@@ -4,13 +4,13 @@ import 'katex/dist/katex.min.css';
 import '../../src/fonts/latin-modern/latin-modern.css';
 import { DEFAULT_EXAM_STYLE, type ExamStyleConfig } from '../../src/services/examLatexService';
 import { examImageKey, examImageWidth, type ExamImageWidths } from '../../src/utils/examImageSizes';
-import { MAX_QUESTION_IMAGE_WIDTH, MIN_QUESTION_IMAGE_WIDTH } from '../../src/utils/questionImage';
 import { balancePlan, carryMarks, cellName, cellOf, colOf, deriveExam, LESSONS, loadBank, makeExam, mostEssay, partScore, pickOne, priceOf, pointOf, readEssays, selOf, sortIds, twinExam, typeOf, TYPES, COLS, type Plan, type Bank, type BankEntry, type Points, type QType, type Ratio, type Sel, type Wanted } from '../../src/utils/onePageExam';
 import { followPrice, type Mark, type Marks } from '../../src/utils/essayMarks';
 import { FRAME, MatrixPane } from './MatrixPane';
 import { ExamPane, type Flash, type View } from './ExamPane';
 import { DownloadDialog, HeaderForm, type Extra, type Mix } from './DownloadDialog';
 import { BankDrawer, type Picking } from './BankDrawer';
+import { ImageSizeBar } from './ImageSizeBar';
 import { button, primary } from './controls';
 
 /** Bản một trang lưu riêng, không đụng tới những gì bản cũ đã lưu trên máy. */
@@ -76,7 +76,7 @@ function Builder({ bank, onExit }: { bank: Bank; onExit: () => void }) {
     const [past, setPast] = useState<Step[]>(() => saved ? loadPast(bank) : []);
     const [flash, setFlash] = useState<Flash>({ ids: [], at: 0 });
     const [picking, setPicking] = useState<Picking>();
-    const [image, setImage] = useState<{ id: string; src: string; label: string }>();
+    const [image, setImage] = useState<{ id: string; src: string; label: string; original: number }>();
     const [showAnswers, setShowAnswers] = useState(false);
     const [view, setView] = useState<View>('de');
     const [pane, setPane] = useState<Pane>(() => state.chosen.length ? 'de' : 'matran');
@@ -227,7 +227,8 @@ function Builder({ bank, onExit }: { bank: Bank; onExit: () => void }) {
     }
 
     const imageItem = image && exam.items.find(item => item.id === image.id);
-    const imageWidth = image && imageItem ? examImageWidth(imageItem, image.src, widths) ?? MAX_QUESTION_IMAGE_WIDTH : 100;
+    /** Cỡ gốc là cỡ lưu trong kho; kho không lưu thì là cỡ tự nhiên đo được trên đề. */
+    const originalSize = image && imageItem ? examImageWidth(bank.byId.get(image.id)!.item, image.src, {}) ?? image.original : 100;
     const setConfig = (value: Partial<ExamStyleConfig>) => setState(previous => ({ ...previous, config: { ...previous.config, ...value } }));
     const paneTab = (key: Pane, label: string, Icon: typeof FileText) => <button type="button" role="tab" aria-selected={pane === key} onClick={() => { setPane(key); if (key === 'matran') window.scrollTo({ top: 0 }); }}
         className={'inline-flex min-h-11 flex-1 items-center justify-center gap-2 border-b-[3px] text-sm font-bold ' + (pane === key ? 'border-amber-800 text-amber-900' : 'border-transparent text-stone-600')}><Icon aria-hidden="true" className="size-4" />{label}</button>;
@@ -258,7 +259,7 @@ function Builder({ bank, onExit }: { bank: Bank; onExit: () => void }) {
             <div className={'min-w-0 min-[900px]:block ' + (pane === 'de' ? '' : 'hidden')}>
                 <ExamPane bar={bar} bank={bank} exam={exam} config={shown} partPoints={extra.partPoints} view={view} setView={value => { setView(value); setImage(undefined); }} sel={sel} onSelect={selectQuestion} flash={flash}
                     showAnswers={showAnswers} setShowAnswers={setShowAnswers} outcomes={outcomes} onPick={id => setPicking({ mode: 'swap', id })} onRemove={remove} onAdd={(type: QType) => setPicking({ mode: 'add', type })}
-                    onImage={(id, src, label) => setImage({ id, src, label })} onHeader={() => setOpen('dau')} onTwin={twin} marks={marks} onMark={setMark} onSay={say} most={mostEssay(scale)} visible={wide || pane === 'de'}
+                    onImage={(id, src, label, original) => setImage({ id, src, label, original })} onHeader={() => setOpen('dau')} onTwin={twin} marks={marks} onMark={setMark} onSay={say} most={mostEssay(scale)} visible={wide || pane === 'de'}
                     onOutcome={(keys, text) => change({ outcomes: { ...outcomes, ...Object.fromEntries(keys.map(key => [exam.stable(key), text])) } }, 'Đã sửa một yêu cầu cần đạt.')} onJump={goQuestion} hasEdits={exam.editedKeys.size > 0} onClearEdits={() => change({ outcomes: {} }, 'Đã trả các yêu cầu cần đạt về như cũ.')} />
             </div>
         </div>
@@ -268,12 +269,9 @@ function Builder({ bank, onExit }: { bank: Bank; onExit: () => void }) {
             mix={mix} setMix={value => setState(previous => ({ ...previous, mix: { ...previous.mix, ...value } }))} onClose={() => setOpen('')} />}
         {open === 'dau' && <HeaderForm config={config} setConfig={setConfig} onClose={() => setOpen('')} />}
         <div className="pointer-events-none fixed inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2 px-4" aria-live="polite">
-            {image && imageItem && view === 'de' && <div role="group" aria-label={'Cỡ hình ' + image.label} className="pointer-events-auto flex flex-wrap items-center justify-center gap-3 rounded-xl border border-stone-300 bg-white px-4 py-2.5 text-sm shadow-lg">
-                <span className="font-semibold">Cỡ hình {image.label.toLowerCase()}</span>
-                <input type="range" className="w-44 accent-amber-800" min={MIN_QUESTION_IMAGE_WIDTH} max={MAX_QUESTION_IMAGE_WIDTH} step={5} value={imageWidth} aria-label="Cỡ hình (%)" onChange={event => patch({ widths: { ...widths, [examImageKey(image.id, image.src)]: Number(event.target.value) } })} />
-                <output className="w-11 font-semibold tabular-nums">{imageWidth}%</output>
-                <button type="button" className={button} onClick={() => { const next = { ...widths }; delete next[examImageKey(image.id, image.src)]; patch({ widths: next }); }}>Cỡ gốc</button>
-                <button type="button" className={primary} onClick={() => setImage(undefined)}>Xong</button></div>}
+            {image && imageItem && view === 'de' && <ImageSizeBar label={image.label} value={widths[examImageKey(image.id, image.src)] ?? originalSize} original={originalSize}
+                changed={examImageKey(image.id, image.src) in widths} onChange={value => patch({ widths: { ...widths, [examImageKey(image.id, image.src)]: value } })}
+                onReset={() => { const next = { ...widths }; delete next[examImageKey(image.id, image.src)]; patch({ widths: next }); }} onClose={() => setImage(undefined)} />}
             {toast && !picking && !open && <div className="pointer-events-auto max-w-xl rounded-xl bg-stone-900 px-4 py-3 text-sm text-white shadow-lg">{toast.text}</div>}
             {last && <span className="sr-only">{last.text}</span>}
         </div>
