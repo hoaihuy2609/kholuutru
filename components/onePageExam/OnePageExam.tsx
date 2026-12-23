@@ -243,7 +243,7 @@ function Builder({ bank, onExit }: { bank: Bank; onExit: () => void }) {
             <div className={'min-w-0 min-[900px]:block ' + (pane === 'de' ? '' : 'hidden')}>
                 <ExamPane bank={bank} exam={exam} config={shown} partPoints={extra.partPoints} view={view} setView={value => { setView(value); setImage(undefined); }} sel={sel} onSelect={selectQuestion} flash={flash}
                     showAnswers={showAnswers} setShowAnswers={setShowAnswers} outcomes={outcomes} onPick={id => setPicking({ mode: 'swap', id })} onRemove={remove} onAdd={(type: QType) => setPicking({ mode: 'add', type })}
-                    onImage={(id, src, label) => setImage({ id, src, label })} onHeader={() => setOpen('dau')} onTwin={twin} marks={marks} onMark={setMark} price={essayPrice(points)} visible={wide || pane === 'de'}
+                    onImage={(id, src, label) => setImage({ id, src, label })} onHeader={() => setOpen('dau')} onTwin={twin} marks={marks} onMark={setMark} onSay={say} price={essayPrice(points)} visible={wide || pane === 'de'}
                     onOutcome={(keys, text) => change({ outcomes: { ...outcomes, ...Object.fromEntries(keys.map(key => [exam.stable(key), text])) } }, 'Đã sửa một yêu cầu cần đạt.')} onJump={goQuestion} hasEdits={exam.editedKeys.size > 0} onClearEdits={() => change({ outcomes: {} }, 'Đã trả các yêu cầu cần đạt về như cũ.')} />
             </div>
         </div>
