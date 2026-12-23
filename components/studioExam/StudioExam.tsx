@@ -476,7 +476,7 @@ const STUDIO_CSS = `
     .studio .side[hidden] { display: none; }
     /* Chia đôi: bản đặc tả bên trái, đề bên phải, mỗi bên cuộn riêng. */
     @media (min-width: 900px) {
-        .studio .withExam { grid-template-columns: minmax(0,3fr) minmax(0,2fr); }
+        .studio .withExam { grid-template-columns: minmax(0,55fr) minmax(0,45fr); }
         .studio .withExam .desk { padding-inline: 16px; height: calc(100dvh - var(--top)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #c3c9d8 transparent; }
         .studio .withExam .context { top: 0; }
         .studio .side.beside { border-right: 0; border-left: 1px solid #cdd3e2; }
