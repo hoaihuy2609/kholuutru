@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { DEFAULT_EXAM_STYLE, examPrintDocument, renderExamPrintBody, renderExamVariantsBody, type ExamStyleConfig, type SelectedQuestionItem } from '../../src/services/examLatexService';
 import { examVariantsSheetHtml, type ExamVariant } from '../../src/utils/examShuffle';
 import { paginateSpecification } from '../../src/utils/matrixExportPrint';
@@ -23,11 +23,16 @@ function reuseImages(page: HTMLElement, before: readonly HTMLImageElement[]) {
     return [...page.querySelectorAll('img')];
 }
 
+/** Màn hình rất rộng thì thôi phóng to, kẻo chữ quá lớn. */
+const MOST_ZOOM = 1.65;
+
 /** Tờ giấy: nội dung HTML của bản in đặt trong shadow root để kiểu chữ của trang không lẫn vào. */
-export function Paper({ css, html, natural, decorate, stamp, className = '', label }: {
+export function Paper({ css, html, natural, least = 0.42, decorate, stamp, className = '', label }: {
     css: string; html: string;
-    /** Chiều rộng thật của trang (px); có thì thu nhỏ cả trang cho vừa khung. */
+    /** Chiều rộng thật của trang (px); có thì thu nhỏ hoặc phóng to cả trang cho kín khung, chữ xuống dòng y như bản in. */
     natural?: number;
+    /** Tỉ lệ nhỏ nhất. Bằng 1 thì khung hẹp hơn trang vẫn giữ cỡ chữ, chữ tự xuống dòng. */
+    least?: number;
     decorate?: (page: HTMLElement) => void | (() => void);
     /** Đổi thì gắn lại các nút vào trang (ngoài lúc nội dung đổi). */
     stamp?: string;
@@ -56,15 +61,15 @@ export function Paper({ css, html, natural, decorate, stamp, className = '', lab
         images.current = reuseImages(page.current, images.current);
         return clean;
     }, [html, stamp]);
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!natural || !host.current) return;
         const element = host.current;
-        const fit = () => { if (page.current) page.current.style.setProperty('zoom', String(Math.min(1, Math.max(0.42, element.clientWidth / natural)))); };
+        const fit = () => { if (page.current && element.clientWidth) page.current.style.setProperty('zoom', String(Math.min(MOST_ZOOM, Math.max(least, element.clientWidth / natural)))); };
         const observer = new ResizeObserver(fit);
         observer.observe(element);
         fit();
         return () => observer.disconnect();
-    }, [natural]);
+    }, [natural, least]);
     return <div ref={host} className={className} role="document" aria-label={label} />;
 }
 

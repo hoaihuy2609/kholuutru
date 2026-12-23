@@ -60,7 +60,7 @@ export function Modal({ title, children, onClose, side = false, wide = false, fo
         onClick={event => { if (event.target === event.currentTarget) onClose(); }}
         className={'fixed m-0 max-h-none max-w-none flex-col overflow-hidden border-0 bg-stone-50 p-0 text-stone-900 shadow-2xl backdrop:bg-black/30 open:flex ' + (side
             ? 'inset-y-0 left-auto right-0 h-[100dvh] w-[min(100vw,760px)]'
-            : wide ? 'inset-0 h-[100dvh] w-screen min-[900px]:inset-4 min-[900px]:mx-auto min-[900px]:h-[calc(100dvh-32px)] min-[900px]:w-[min(calc(100vw-32px),1280px)] min-[900px]:rounded-xl'
+            : wide ? 'inset-0 h-[100dvh] w-screen'
             : 'left-1/2 top-1/2 w-[min(92vw,460px)] -translate-x-1/2 -translate-y-1/2 rounded-xl')}>
         <header className="flex shrink-0 items-center justify-between gap-3 border-b border-stone-200 bg-white px-4 py-3">
             <h2 id={id} className="text-base font-bold">{title}</h2>

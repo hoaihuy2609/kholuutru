@@ -224,7 +224,7 @@ function Builder({ bank, onExit }: { bank: Bank; onExit: () => void }) {
     // Bỏ lề của trang bao ngoài, cả lề dưới: dư vài chục px ở đáy là trang trôi xuống và cột trái bị đẩy khuất dưới thanh trên cùng.
     return <div className="-mx-4 -my-4 text-stone-900 md:-mx-8 md:-my-8 lg:-mx-12">
         <header className="sticky top-0 z-30 border-b border-stone-200 bg-[#F1F0EC] shadow-[0_0_0_100vmax_#F1F0EC] [clip-path:inset(0_-100vmax)]">
-            <div className="mx-auto flex max-w-[1500px] items-center gap-2 px-4 py-2 min-[900px]:px-6">
+            <div className="flex items-center gap-2 px-4 py-2">
                 <h1 className="hidden min-w-0 items-center gap-2 font-semibold sm:flex"><span className="grid size-7 shrink-0 place-items-center rounded-md bg-[#6B7CDB] text-white"><Atom aria-hidden="true" className="size-4" /></span><span>PhysiVault</span><span className="sr-only">: soạn đề kiểm tra Vật lí 10</span>
                     <span className="hidden whitespace-nowrap rounded bg-stone-200 px-1.5 py-0.5 text-xs font-semibold text-stone-700 md:inline">Bản dùng thử</span></h1>
                 <button type="button" className={'mr-auto inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-sm font-semibold text-stone-700 underline-offset-4 hover:underline max-sm:-ml-2 sm:ml-2'} title="Đề đang soạn ở đây vẫn được giữ" onClick={onExit}><ArrowLeft aria-hidden="true" className="size-4" />Về bản cũ</button>
@@ -233,7 +233,7 @@ function Builder({ bank, onExit }: { bank: Bank; onExit: () => void }) {
             </div>
             <div role="tablist" aria-label="Ma trận hoặc đề" className="flex border-t border-stone-200 bg-white min-[900px]:hidden">{paneTab('matran', 'Ma trận', LayoutGrid)}{paneTab('de', 'Đề', FileText)}</div>
         </header>
-        <div className={"mx-auto grid max-w-[1500px] items-start gap-4 px-4 py-4 min-[900px]:grid-cols-[minmax(360px,440px)_minmax(0,1fr)] min-[900px]:px-6"}>
+        <div className="grid items-start gap-4 px-4 py-4 min-[900px]:grid-cols-[max(440px,30%)_minmax(0,1fr)]">
             <div className={'min-[900px]:max-h-[calc(100dvh-93px)] min-w-0 min-[900px]:sticky min-[900px]:top-[73px] min-[900px]:block min-[900px]:overflow-y-auto min-[900px]:overscroll-contain ' + (pane === 'matran' ? '' : 'hidden')}>
                 <MatrixPane bank={bank} exam={exam} chosen={chosen} lessons={lessons} onLesson={setLesson} sel={sel} onSelect={selectCell} wanted={wanted} auto={auto} setAuto={value => { patch({ auto: value }); if (value) { const next = balancePlan(plan, undefined, scale, mixed); if (next.wanted !== wanted) setPlan(next); } }} onPlan={setPlan} onCell={setCell} onQuestion={goQuestion}
                     onAdd={cell => setPicking({ mode: 'add', type: colOf(cell.col).type, lesson: cell.lesson, col: cell.col })} points={points} setPoints={value => change({ points: value }, 'Đã sửa điểm mỗi câu trắc nghiệm.')} scale={scale} setScale={value => { const next = auto ? balancePlan(plan, undefined, value, mixed) : plan; change({ wanted: next.wanted, points: next.points, scale: value }, 'Đã đổi thang điểm thành ' + String(value).replace('.', ',') + '.'); }} outcomes={outcomes}
