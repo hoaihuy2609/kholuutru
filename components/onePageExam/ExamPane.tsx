@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import { Copy, Eye, FileText, Plus, Table2 } from 'lucide-react';
 import type { ExamStyleConfig } from '../../src/services/examLatexService';
 import { matrixExportHtml } from '../../src/utils/matrixExportPrint';
@@ -32,12 +33,13 @@ const TOOL_CSS = EXAM_CSS + `
 .mo .tools { border-radius: 0; } .answer .da { margin: 0 0 6px; text-indent: 0; text-align: left; font: inherit; font-weight: 700; line-height: 1.4; color: #065f46; }
 .answer [data-question-id] { margin: 0 !important; } .answer [data-question-id] > div { padding-left: 0 !important; } .answer img { max-width: 100%; } .answer table { table-layout: auto !important; } .answer tr > :last-child { white-space: nowrap; } .answer .ghi { margin: 6px 0 0; text-indent: 0; font: inherit; font-size: 15px; line-height: 1.4; color: #292524; }
 .diem { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0 2px; color: #1c1917; } .diem > span { white-space: nowrap; }
-.y { display: inline-flex; align-items: center; min-height: 36px; padding-left: 10px; background: #fff; border: 1px solid #a8a29e; border-radius: 7px; } .y label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
-select { font: inherit; font-size: 16px; font-weight: 700; color: #1c1917; background: transparent; border: 0; height: 34px; padding: 0 2px; cursor: pointer; } select:hover { background: #fef3c7; } select:focus-visible { outline: 2px solid #b45309; border-radius: 5px; }
-.boy { font: inherit; font-size: 20px; line-height: 1; color: #57534e; background: none; border: 0; border-left: 1px solid #d6d3d1; border-radius: 0 6px 6px 0; width: 34px; height: 34px; cursor: pointer; } .boy:hover { color: #991b1b; background: #fee2e2; }
+.y { display: inline-flex; align-items: center; margin-right: 6px; } .y label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.go { box-sizing: border-box; font: inherit; font-size: 16px; font-weight: 700; color: #1c1917; background: #fff; border: 1px solid #a8a29e; border-radius: 7px; width: 54px; height: 36px; padding: 0; text-align: center; } .go:focus { outline: 2px solid #b45309; outline-offset: -1px; background: #fffbeb; }
+.go.noi { border-radius: 7px 0 0 7px; }
+.boy { box-sizing: border-box; font: inherit; font-size: 20px; line-height: 1; color: #57534e; background: #fff; border: 1px solid #a8a29e; border-left: 0; border-radius: 0 7px 7px 0; width: 34px; height: 36px; cursor: pointer; } .boy:hover { color: #991b1b; background: #fee2e2; }
 .nhac { margin: 6px 0 2px; padding: 7px 10px; text-indent: 0; text-align: left; color: #451a03; background: #fef3c7; border: 1px solid #f59e0b; border-radius: 7px; }
 .boroi { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 2px; padding: 5px 6px 5px 10px; border: 1px dashed #a8a29e; border-radius: 7px; } .boroi > div { min-width: 0; text-align: left; }
-.answer select { width: 100%; height: 30px; text-align: center; text-align-last: center; border: 1px solid #a7f3d0; border-radius: 5px; background: #fff; font-weight: 400; } .answer .da small { font-size: 14px; font-weight: 400; color: #292524; }
+.answer .go { width: 100%; height: 30px; border-radius: 5px; font-weight: 400; } .answer .da small { font-size: 14px; font-weight: 400; color: #292524; }
 .mo .dung { background: #d1fae5; box-shadow: 0 0 0 3px #d1fae5; border-radius: 3px; color: #065f46; font-weight: 700; }
 .tools .xem { color: #065f46; border-color: #6ee7b7; } .tools .xem:hover { background: #ecfdf5; } .tools .xem[aria-expanded=true] { color: #fff; background: #047857; border-color: #047857; }
 .moi { animation: moi 2.2s ease-out; } @keyframes moi { 0%, 35% { background: #fcd34d; box-shadow: 0 0 0 5px #fcd34d; } }
@@ -52,13 +54,13 @@ tr.edited>.outcome{box-shadow:inset 4px 0 0 #d97706}.ref{cursor:pointer;text-dec
 
 export interface Flash { ids: string[]; at: number; act?: string; scroll?: boolean }
 
-export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, onSelect, flash, showAnswers, setShowAnswers, outcomes, marks, onPick, onRemove, onAdd, onImage, onHeader, onTwin, onOutcome, onJump, hasEdits, onClearEdits, onMark, price, visible }: {
+export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, onSelect, flash, showAnswers, setShowAnswers, outcomes, marks, onPick, onRemove, onAdd, onImage, onHeader, onTwin, onOutcome, onJump, hasEdits, onClearEdits, onMark, onSay, price, visible }: {
     bank: Bank; exam: Exam; config: ExamStyleConfig; partPoints: boolean; view: View; setView: (view: View) => void; sel?: Sel; onSelect: (id: string) => void;
     flash: Flash; showAnswers: boolean; setShowAnswers: (value: boolean) => void; outcomes: Record<string, string>; marks: Marks;
     onPick: (id: string) => void; onRemove: (id: string) => void; onAdd: (type: QType) => void; onImage: (id: string, src: string, label: string) => void;
     onHeader: () => void; onTwin: () => void; onOutcome: (keys: string[], text: string) => void; onJump: (id: string) => void; hasEdits: boolean; onClearEdits: () => void;
     /** Đổi điểm hoặc bỏ ý của một câu tự luận; `price` là điểm chung ở bảng 1. */
-    onMark: (id: string, mark: Mark, text: string, warn?: string) => void; price: number;
+    onMark: (id: string, mark: Mark, text: string, warn?: string) => void; onSay: (text: string) => void; price: number;
     /** Trên điện thoại chỉ hiện một nửa; cuộn tới câu phải chờ tới lúc nửa này hiện ra. */
     visible: boolean;
 }) {
@@ -66,10 +68,13 @@ export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, o
     const scores = Object.fromEntries(TYPES.map(({ type }) => [type, doc.units.filter(unit => unit.type === type).reduce((sum, unit) => sum + unit.points, 0)]));
     const html = useMemo(() => examBody(items, withPartPoints(config, scores, partPoints)), [items, config, partPoints, doc.totalScore]);
     const pageRef = useRef<HTMLElement | undefined>(undefined);
-    const act = useRef({ onPick, onRemove, onImage, onHeader, onSelect, onMark });
-    act.current = { onPick, onRemove, onImage, onHeader, onSelect, onMark };
+    const act = useRef({ onPick, onRemove, onImage, onHeader, onSelect, onMark, onSay });
+    act.current = { onPick, onRemove, onImage, onHeader, onSelect, onMark, onSay };
     /** Ô điểm vừa đổi và chỗ của câu trên màn hình: đề vẽ lại xong thì đặt con trỏ về đúng ô, câu đứng nguyên chỗ cũ. */
     const back = useRef<{ key: string; id: string; top: number } | undefined>(undefined);
+    /** Tên riêng của mỗi nút, mỗi ô trong đề để tìm lại sau khi đề vẽ lại. */
+    const keyOf = (element: Element | null) => { const data = (element as HTMLElement | null)?.dataset; return data?.key ?? (data?.act ? [data.id, data.act, data.part].filter(Boolean).join('|') : ''); };
+    const find = (page: HTMLElement, key: string) => key ? [...page.querySelectorAll<HTMLElement>('[data-act], [data-mark]')].find(element => keyOf(element) === key) : undefined;
     const topOf = (id: string) => pageRef.current?.querySelector('.exam-question[data-question-id="' + CSS.escape(id) + '"]')?.getBoundingClientRect().top;
 
     // Đáp án của từng câu: nút chung mở hoặc đóng hết, các câu trong tập này ngược lại với nút chung.
@@ -91,7 +96,7 @@ export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, o
         const essay = exam.essays.get(item.id);
         if (essay) {
             const more = document.createElement('small');
-            more.textContent = ' (bấm vào số điểm để chia lại từng bước)';
+            more.textContent = ' (gõ vào cột Điểm để chia lại từng bước)';
             line.append(more);
             const steps = essay.kept.flatMap(part => essay.parts[part].map((value, step) => ({ part, step, value })));
             box.querySelectorAll<HTMLElement>('.exam-marking tbody .exam-marking-points').forEach((cell, row) => {
@@ -107,13 +112,13 @@ export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, o
         if (item.type === 'trac_nghiem') [...block.querySelectorAll('div > b:first-child')].find(mark => !mark.closest('.answer, .tools') && mark.textContent!.trim() === text.trim() + '.')?.parentElement!.classList.add('dung');
     };
     const nameOf = (id: string) => 'câu ' + exam.numbers.get(id) + ' phần ' + typeOf(exam.byId.get(id)!.item.type).part;
-    /** Danh sách chọn điểm, bậc 0,25. */
+    /** Ô gõ điểm. `least` là điểm thấp nhất gõ được. */
     const picker = (id: string, kind: 'part' | 'step', part: number, value: number, least: number, label: string, step = 0) => {
-        const select = document.createElement('select');
-        Object.assign(select.dataset, { mark: kind, id, part: String(part), step: String(step), key: [id, kind, part, step].join('|') });
-        select.setAttribute('aria-label', label);
-        for (let score = least; score <= Math.max(MAX_ESSAY / 2, value) + 1e-6; score += MARKING_STEP) select.add(new Option(vn(score), String(score), false, Math.abs(score - value) < 1e-6));
-        return select;
+        const input = document.createElement('input');
+        input.type = 'text'; input.inputMode = 'decimal'; input.className = 'go'; input.autocomplete = 'off'; input.value = vn(value);
+        Object.assign(input.dataset, { mark: kind, id, part: String(part), step: String(step), key: [id, kind, part, step].join('|'), value: String(value), last: vn(value), least: String(least) });
+        input.setAttribute('aria-label', label);
+        return input;
     };
     /** Điểm từng ý của câu tự luận, ý đã bỏ, và lời nhắc khi câu chưa xuống được mức điểm đặt ở bảng 1. */
     const essayRows = (id: string) => {
@@ -127,7 +132,7 @@ export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, o
             const box = make('span', 'y'), label = make('label', '', many ? 'Ý ' + 'abcd'[at] : 'Cả câu');
             label.append(picker(id, 'part', part, partTotal(essay, part), partLeast(essay, part), (many ? 'Điểm ý ' + 'abcd'[at] + ', ' : 'Điểm ') + nameOf(id)));
             box.append(label);
-            if (many) box.append(control('boy', '×', 'drop', part, 'Bỏ ý ' + 'abcd'[at] + ', ' + nameOf(id)));
+            if (many) { label.querySelector('.go')!.classList.add('noi'); box.append(control('boy', '×', 'drop', part, 'Bỏ ý ' + 'abcd'[at] + ', ' + nameOf(id))); }
             row.append(box);
         });
         if (many) { const all = make('span', '', 'Cả câu '); all.append(make('b', '', vn(essay.total)), ' điểm'); row.append(all); }
@@ -187,8 +192,13 @@ export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, o
         }
         const click = (event: Event) => {
             const target = event.target as Element;
-            if (target.closest('select, .y label')) return;
             const control = target.closest<HTMLElement>('[data-act]');
+            if (waiting) {
+                const same = keyOf(control);
+                flushSync(run);
+                if (control && !control.isConnected) { find(page, same)?.click(); return; }
+            }
+            if (target.closest('.go, .y label')) { target.closest<HTMLInputElement>('.go')?.select(); return; }
             const block = target.closest<HTMLElement>('.exam-question');
             if (control) {
                 const id = control.dataset.id!;
@@ -200,7 +210,7 @@ export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, o
                 else if (control.dataset.act === 'head') act.current.onHeader();
                 else if (control.dataset.act === 'drop' || control.dataset.act === 'restore') {
                     const essay = exam.essays.get(id)!, part = Number(control.dataset.part), name = nameOf(id), at = essay.kept.indexOf(part);
-                    back.current = { key: '', id, top: topOf(id) ?? 0 };
+                    back.current = { key: [id, at < 0 ? 'drop' : 'restore', part].join('|'), id, top: topOf(id) ?? 0 };
                     if (at < 0) act.current.onMark(id, restorePart(essay, part, marks[id]), 'Đã lấy lại một ý của ' + name + '.');
                     else act.current.onMark(id, dropPart(essay, part, marks[id]), 'Đã bỏ ý ' + 'abcd'[at] + ' của ' + name + '.', at < essay.kept.length - 1 ? 'Đã bỏ ý ' + 'abcd'[at] + '. Đọc lại các ý sau, có thể ý sau cần kết quả của ý vừa bỏ.' : '');
                 }
@@ -212,23 +222,52 @@ export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, o
             act.current.onSelect(id);
             if (image) act.current.onImage(id, image.getAttribute('src') ?? '', 'Câu ' + exam.numbers.get(id));
         };
-        const pick = (event: Event) => {
-            const select = event.target as HTMLSelectElement, { mark, id = '', part, step, key = '' } = select.dataset, essay = exam.essays.get(id);
-            if (!mark || !essay) return;
-            const value = Number(select.value), at = 'abcd'[essay.kept.indexOf(Number(part))];
-            back.current = { key, id, top: topOf(id) ?? 0 };
-            if (mark === 'part') act.current.onMark(id, setPart(essay, Number(part), value), 'Ý ' + at + ' của ' + nameOf(id) + ' thành ' + vn(value) + ' điểm.');
+        // Gõ xong rời ô thì nhận điểm. Đề vẽ lại lúc đó, nên nếu đang bấm một nút trong đề thì nhận điểm trước rồi bấm lại đúng nút ấy.
+        let waiting: (() => void) | undefined, pressed = false;
+        const run = () => { const job = waiting; waiting = undefined; job?.(); };
+        const isBox = (target: EventTarget | null): target is HTMLInputElement => target instanceof HTMLInputElement && !!target.dataset.mark;
+        const commit = (input: HTMLInputElement) => {
+            const { mark, id = '', part, step, value: old, least } = input.dataset, essay = exam.essays.get(id);
+            const text = input.value.trim().replace(',', '.'), value = Number(text), min = Number(least);
+            const at = 'abcd'[essay?.kept.indexOf(Number(part)) ?? 0], whose = mark === 'part' && essay && essay.kept.length > 1 ? 'Ý ' + at : mark === 'part' ? 'Câu này' : 'Mỗi bước';
+            const reset = (why = '') => { input.value = input.dataset.last = vn(Number(old)); if (why) act.current.onSay(why + ' Điểm vẫn giữ ' + vn(Number(old)) + '.'); };
+            if (!essay || !input.isConnected || !text || !Number.isFinite(value) || Math.abs(value - Number(old)) < 1e-6) { reset(); return; }
+            if (value > MAX_ESSAY) { reset('Nhiều nhất ' + MAX_ESSAY + ' điểm.'); return; }
+            const steps = value / MARKING_STEP;
+            if (value < min) { reset(!value && mark === 'part' && essay.kept.length > 1 ? 'Muốn bỏ ý ' + at + ' thì bấm dấu × bên cạnh.' : mark === 'part' ? whose + ' có ' + min / MARKING_STEP + ' bước chấm, mỗi bước ít nhất 0,25 nên ít nhất ' + vn(min) + ' điểm.' : 'Mỗi bước ít nhất 0,25 điểm.'); return; }
+            if (Math.abs(steps - Math.round(steps)) > 1e-6) { reset('Điểm đi theo bậc 0,25, gõ ' + vn(Math.floor(steps) * MARKING_STEP) + ' hoặc ' + vn(Math.ceil(steps) * MARKING_STEP) + ' nhé.'); return; }
+            input.dataset.value = String(value);
+            back.current = { key: keyOf((page.getRootNode() as ShadowRoot).activeElement), id, top: topOf(id) ?? 0 };
+            if (mark === 'part') act.current.onMark(id, setPart(essay, Number(part), value), (whose === 'Câu này' ? '' : whose + ' của ') + nameOf(id) + ' thành ' + vn(value) + ' điểm.');
             else act.current.onMark(id, setStep(essay, Number(part), Number(step), value), 'Đã đổi điểm một bước chấm của ' + nameOf(id) + '.');
         };
-        page.addEventListener('click', click); page.addEventListener('change', pick);
-        return () => { page.removeEventListener('click', click); page.removeEventListener('change', pick); };
+        const enter = (event: Event) => { if (isBox(event.target)) event.target.select(); };
+        const typing = (event: Event) => { const input = event.target; if (!isBox(input)) return; if (/^\d{0,2}([.,]\d{0,2})?$/.test(input.value)) input.dataset.last = input.value; else input.value = input.dataset.last ?? ''; };
+        const leave = (event: Event) => {
+            const input = event.target;
+            if (!isBox(input) || !input.isConnected) return;
+            waiting = () => commit(input);
+            if (!pressed) setTimeout(run);
+        };
+        const key = (event: KeyboardEvent) => {
+            const input = event.target;
+            if (!isBox(input)) return;
+            if (event.key === 'Enter') { if (matchMedia('(pointer: coarse)').matches) input.blur(); else { commit(input); input.select(); } }
+            if (event.key === 'Escape') { input.value = input.dataset.last = vn(Number(input.dataset.value)); input.select(); }
+            if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); input.value = vn(Math.max(Number(input.dataset.least), Number(input.dataset.value) + (event.key === 'ArrowUp' ? MARKING_STEP : -MARKING_STEP))); commit(input); }
+        };
+        const press = (event: Event) => { pressed = event.composedPath().includes(page); };
+        const lift = () => { pressed = false; if (waiting) setTimeout(run); };
+        const events: [EventTarget, string, (event: never) => void, boolean?][] = [[page, 'click', click], [page, 'focusin', enter], [page, 'focusout', leave], [page, 'input', typing], [page, 'keydown', key], [window, 'mousedown', press, true], [window, 'mouseup', lift, true]];
+        events.forEach(([target, name, handle, capture]) => target.addEventListener(name, handle as EventListener, capture));
+        return () => events.forEach(([target, name, handle, capture]) => target.removeEventListener(name, handle as EventListener, capture));
     };
     const stamp = String(showAnswers) + JSON.stringify([outcomes, marks, price]);
     useLayoutEffect(() => {
         if (!back.current) return;
-        const { key, id, top } = back.current, page = pageRef.current;
+        const { key, id, top } = back.current;
         back.current = undefined;
-        (page?.querySelector<HTMLElement>('[data-key="' + CSS.escape(key) + '"]') ?? page?.querySelector<HTMLElement>('select[data-id="' + CSS.escape(id) + '"]'))?.focus({ preventScroll: true });
+        if (pageRef.current) find(pageRef.current, key)?.focus({ preventScroll: true });
         window.scrollBy({ top: (topOf(id) ?? top) - top, behavior: 'instant' });
     }, [html, stamp]);
 
