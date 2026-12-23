@@ -12,6 +12,7 @@ export interface Mix { count: number; questions: boolean; choices: boolean; stat
 type File = 'de' | 'dapan' | 'matran';
 
 const PREVIEW_CSS = EXAM_CSS + ':host{display:block}.page{background:#fff;position:relative;margin:0 auto!important;box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 1px #e7e5e4}[style*="page-break-before: always"],[style*="break-before: page"]{border-top:1px dashed #a8a29e;padding-top:18mm}';
+const column = 'min-[900px]:max-h-[calc(100dvh-93px)] min-[900px]:overflow-y-auto min-[900px]:overscroll-contain';
 const SPEC_CSS = ':host{display:block;overflow-x:auto}.page{background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 1px #e7e5e4}';
 
 function Group({ title, children }: { title: string; children: ReactNode }) {
@@ -58,8 +59,9 @@ export function DownloadDialog({ exam, scale, missing, extraCount, config, shown
     const partCount = (type: string) => items.filter(item => item.type === type).length;
 
     return <Modal wide title="Tải về" onClose={onClose}><div className="space-y-4">
-        <div className="grid items-start gap-4 min-[900px]:grid-cols-[minmax(300px,400px)_minmax(0,1fr)]">
-            <div className="space-y-4">
+        {/* Màn hình rộng: hai cột cuộn riêng (93px là thanh tiêu đề và lề của hộp). Xem file khác thì cột bên phải về đầu trang. */}
+        <div className="grid items-start gap-4 min-[900px]:grid-cols-[360px_minmax(0,1fr)]">
+            <div className={'space-y-4 ' + column}>
                 {(Math.abs(doc.totalScore - scale) > 1e-6 || missing > 0 || extraCount > 0) && <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950" role="status">
                     {Math.abs(doc.totalScore - scale) > 1e-6 && <strong>Đề đang có {vn(doc.totalScore)} điểm, chưa đúng thang {vn(scale)} điểm. </strong>}
                     {(missing > 0 || extraCount > 0) && <>So với bảng 1, ma trận {[missing > 0 && 'còn thiếu ' + missing + ' câu', extraCount > 0 && 'đang dư ' + extraCount + ' câu'].filter(Boolean).join(', ')}. </>}Vẫn tải được, muốn sửa thì đóng hộp này.</p>}
@@ -125,7 +127,7 @@ export function DownloadDialog({ exam, scale, missing, extraCount, config, shown
                 </details>
             </div>
 
-            <div className="min-w-0 space-y-4">
+            <div key={view} className={'min-w-0 space-y-4 ' + column}>
                 {view === 'de' && variants.length > 0 && <div className="flex flex-wrap items-center gap-2 text-sm"><span className="font-semibold">Xem mã đề</span>
                     {variants.map(variant => <button key={variant.code} type="button" aria-pressed={variant === current} onClick={() => setCode(variant.code)}
                         className={'min-h-9 rounded-lg border px-3 font-semibold ' + (variant === current ? 'border-amber-700 bg-amber-50 text-amber-950' : 'border-stone-300 bg-white hover:bg-stone-100')}>{variant.code}</button>)}

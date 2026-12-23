@@ -284,7 +284,7 @@ export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, o
         const blocks = [...pageRef.current?.querySelectorAll<HTMLElement>('.exam-question') ?? []].filter(block => flash.ids.includes(block.dataset.questionId!));
         if (!blocks[0]) return;
         if (flash.act) { blocks.forEach(block => block.classList.add('moi')); if (flash.act !== 'new') blocks[0].querySelector<HTMLElement>(`[data-act="${flash.act}"]`)?.focus({ preventScroll: true }); }
-        if (flash.scroll) blocks[0].scrollIntoView({ block: blocks[0].offsetHeight > innerHeight * 0.6 ? 'start' : 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        if (flash.scroll) blocks[0].scrollIntoView({ block: blocks[0].getBoundingClientRect().height > innerHeight * 0.6 ? 'start' : 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     }, [flash.at, visible, view, html]);
 
     const tab = (key: View, label: string, Icon: typeof FileText) => <button type="button" role="tab" aria-selected={view === key} onClick={() => setView(key)}
@@ -296,7 +296,7 @@ export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, o
                 <button type="button" className={button} title="Thay hết câu, ma trận giữ nguyên. Dùng làm đề dự phòng." onClick={onTwin}><Copy aria-hidden="true" className="size-4" />Đề khác, cùng ma trận</button></>}
         </div>
         {view === 'de' && <>
-            {items.length ? <Paper css={TOOL_CSS} html={html} decorate={decorate} stamp={stamp} label="Đề kiểm tra" />
+            {items.length ? <Paper css={TOOL_CSS} html={html} natural={794} least={1} decorate={decorate} stamp={stamp} label="Đề kiểm tra" />
                 : <div className={card + ' px-6 py-12 text-center'}><p className="text-lg font-bold">Đề chưa có câu nào</p><p className="mx-auto mt-1 max-w-md text-sm text-stone-700">Gõ số câu vào từng ô của ma trận, web lấy câu đúng bài và đúng mức của ô đó. Muốn tự chọn từng câu thì dùng các nút dưới đây.</p></div>}
             <div className={card + ' flex flex-wrap items-center gap-2 p-3'}><span className="mr-1 text-sm font-semibold">Tự chọn câu để thêm:</span>
                 {TYPES.map(({ type, name }) => <button key={type} type="button" className={button} onClick={() => onAdd(type)}><Plus aria-hidden="true" className="size-4" />{name}</button>)}</div>
