@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, Atom, Download, FileText, LayoutGrid, Undo2 } from 'lucide-react';
 import 'katex/dist/katex.min.css';
 import '../../src/fonts/latin-modern/latin-modern.css';
@@ -81,7 +81,7 @@ function Builder({ bank, onExit, onOther }: { bank: Bank; onExit: () => void; on
     const [view, setView] = useState<View>('de');
     const [pane, setPane] = useState<Pane>(() => state.chosen.length ? 'de' : 'matran');
     const [open, setOpen] = useState<'' | 'tai' | 'dau'>('');
-    /** Đang xem bản đặc tả thì mở được đề ngay bên cạnh, tạm thay chỗ của ma trận. */
+    /** Bản đặc tả luôn có đề nằm cạnh, thay chỗ của ma trận. Riêng điện thoại hẹp nên chỉ mở đề khi bấm vào. */
     const [side, setSide] = useState(false);
     const wide = useMedia('(min-width: 900px)'), roomy = useMedia('(min-width: 900px)');
     /** Chỗ trên thanh đầu trang dành cho hàng nút của đề. Màn hình hẹp không đủ chỗ thì hàng nút nằm ngay trên đề. */
@@ -116,14 +116,13 @@ function Builder({ bank, onExit, onOther }: { bank: Bank; onExit: () => void; on
     // Lúc mới mở, chọn sẵn ô của câu đầu tiên để thấy ngay ô và câu sáng cùng nhau.
     const [sel, setSel] = useState<Sel | undefined>(() => exam.items[0] && selOf(bank.byId.get(exam.items[0].id)!));
 
-    const beside = side && view === 'dacta' && exam.items.length > 0 && (wide || pane === 'de'), split = beside && wide;
-    const desk = useRef<HTMLDivElement>(null), wasSplit = useRef(false);
-    /** Dòng đang đọc trong bản đặc tả và chỗ của nó trên màn hình, ghi lại ngay trước khi mở hoặc đóng đề. */
-    const held = useRef<{ row?: Element; top: number; scroll: number }>({ top: 0, scroll: 0 });
-    const hold = (row?: Element) => {
-        const rows = (what: string) => [...desk.current?.querySelector('[role="document"]')?.shadowRoot?.querySelectorAll(what) ?? []].find(element => { const { top } = element.getBoundingClientRect(); return top >= 125 && top < innerHeight - 20; });
-        const kept = row ?? rows('.ref.dang') ?? rows('tr');
-        held.current = { row: kept, top: kept?.getBoundingClientRect().top ?? 0, scroll: split ? desk.current!.scrollTop : window.scrollY };
+    const beside = view === 'dacta' && exam.items.length > 0 && (wide || (side && pane === 'de'));
+    const desk = useRef<HTMLDivElement>(null), aside = useRef<HTMLElement>(null);
+    /** Câu đang đọc trong tờ đề, để đổi qua lại giữa hai trang thì đề vẫn nằm ở câu đó. Còn ở đầu đề thì không có. */
+    const reading = (frame: HTMLElement | null) => {
+        const questions = [...frame?.querySelector('[role="document"]')?.shadowRoot?.querySelectorAll<HTMLElement>('.exam-question') ?? []];
+        const at = questions.findIndex(question => question.getBoundingClientRect().bottom > 140);
+        return at > 0 ? [questions[at].dataset.questionId!] : [];
     };
     const say = (text: string) => setToast({ text, at: ++clock.current });
     const light = (ids: string[], act?: string, scroll = false) => setFlash({ ids, at: ++clock.current, act, scroll });
@@ -232,28 +231,15 @@ function Builder({ bank, onExit, onOther }: { bank: Bank; onExit: () => void; on
     /** Chọn từ đề: đánh dấu câu và ô của nó. */
     const selectQuestion = (id: string) => setSel(selOf(bank.byId.get(id)!, true));
     const goQuestion = (id: string) => { selectQuestion(id); setView('de'); setPane('de'); light([id], undefined, true); };
-    /** Bấm mã câu trong bản đặc tả: đặc tả nằm bên trái, đề mở bên phải tại đúng câu đó, dòng đang đọc không đổi chỗ. */
-    const openBeside = (id?: string, row?: Element) => { if (!split) hold(row); setSide(true); if (!id) return; selectQuestion(id); light([id], undefined, true); };
+    /** Bấm mã câu trong bản đặc tả: đặc tả nằm bên trái, đề bên phải tới đúng câu đó. */
+    const openBeside = (id?: string) => { setSide(true); if (!id) return; selectQuestion(id); light([id], undefined, true); };
+    const openView = (next: View) => { if (wide && next !== view) light(reading(view === 'de' ? desk.current : aside.current), undefined, true); setView(next); setImage(undefined); setSide(false); };
     function selectCell(next?: Sel) {
         setSel(next);
         if (!next || !wide) return;
         const first = exam.items.find(item => { const candidate = bank.byId.get(item.id)!; return candidate.lesson === next.lesson && candidate.col === next.col; });
         if (first && view === 'de') light([first.id], undefined, true);
     }
-
-    // Chia đôi thì mỗi bên cuộn riêng. Chỗ đang đọc của bản đặc tả được giữ nguyên lúc mở và lúc đóng đề.
-    useLayoutEffect(() => {
-        const { row, top, scroll } = held.current, area = split ? desk.current! : window, turned = split || (wasSplit.current && view === 'dacta');
-        wasSplit.current = split;
-        if (!turned) return;
-        area.scrollTo({ top: scroll, behavior: 'instant' });
-        const paper = desk.current!.querySelector('[role="document"]');
-        if (!row || !paper) return;
-        // Khung rộng hẹp khác đi thì bảng tự phóng lại, nên chờ bảng phóng xong mới đưa dòng về đúng chỗ cũ.
-        const observer = new ResizeObserver(() => { observer.disconnect(); if (row.isConnected) area.scrollBy({ top: row.getBoundingClientRect().top - top, behavior: 'instant' }); });
-        observer.observe(paper);
-        return () => observer.disconnect();
-    }, [split]);
 
     const imageItem = image && exam.items.find(item => item.id === image.id);
     /** Cỡ gốc là cỡ lưu trong kho; kho không lưu thì là cỡ tự nhiên đo được trên đề. */
@@ -271,13 +257,13 @@ function Builder({ bank, onExit, onOther }: { bank: Bank; onExit: () => void; on
     const sheet = {
         bank, exam, config: shown, flash, showAnswers, setShowAnswers, outcomes, marks, sel: activeSel, partPoints: extra.partPoints, most: mostEssay(scale),
         selectedImage: imageItem ? image : undefined, hasEdits: exam.editedKeys.size > 0,
-        setView: (value: View) => { setView(value); setImage(undefined); setSide(false); },
+        setView: openView,
         onSelect: selectQuestion, onRemove: remove, onTwin: twin, onMark: setMark, onSay: say, onHeader: () => setOpen('dau'),
         onPick: (id: string) => setPicking({ mode: 'swap', id }), onAdd: (type: QType) => setPicking({ mode: 'add', type }),
         onImage: (id: string, src: string, label: string, original: number) => setImage({ id, src, label, original }),
         onOutcome: (keys: string[], text: string) => change({ outcomes: { ...outcomes, ...Object.fromEntries(keys.map(key => [exam.stable(key), text])) } }, 'Đã sửa một yêu cầu cần đạt.'),
         onClearEdits: () => change({ outcomes: {} }, 'Đã trả các yêu cầu cần đạt về như cũ.'),
-        onJump: openBeside, onBeside: (value: boolean) => { if (value) openBeside(activeSel?.id); else { hold(); setSide(false); setImage(undefined); } },
+        onJump: openBeside, onBeside: (value: boolean) => { if (value) openBeside(activeSel?.id); else if (wide) openView('de'); else { setSide(false); setImage(undefined); } },
     };
     return <div className="studio">
       <style>{STUDIO_CSS}</style>
@@ -307,7 +293,7 @@ function Builder({ bank, onExit, onOther }: { bank: Bank; onExit: () => void; on
             <div ref={desk} className={'desk '+ (pane==='de'?'':'hideSmall')}>
                 <ExamPane {...sheet} bar={bar} view={view} visible={wide || pane === 'de'} beside={beside} />
             </div>
-        {beside && <aside className="side beside" aria-label="Đề kiểm tra, nằm cạnh bản đặc tả"><ExamPane {...sheet} bar={null} view="de" visible compact closeLabel={wide ? 'Về ma trận' : 'Đóng đề'} /></aside>}
+        {beside && <aside ref={aside} className="side beside" aria-label="Đề kiểm tra, nằm cạnh bản đặc tả"><ExamPane {...sheet} bar={null} view="de" visible compact closeLabel={wide ? 'Về ma trận' : 'Đóng đề'} /></aside>}
         </div>
         {picking && <BankDrawer key={JSON.stringify(picking)} bank={bank} picking={picking} chosen={chosen} outcomes={outcomes} onUse={use} onClose={() => setPicking(undefined)}
             title={picking.mode === 'swap' ? 'Chọn câu thay cho ' + nameOf(picking.id) : 'Thêm câu ' + typeOf(picking.type).name} />}
