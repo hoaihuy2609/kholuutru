@@ -1,6 +1,6 @@
 import { applyExamImageWidths, type ExamImageWidths } from './examImageSizes';
 import { hasParts, questionLevels } from './cognitiveLevels';
-import { MARKING_STEP, partPoints, readMarking, WRITTEN_POINTS } from './writtenQuestion';
+import { partPoints, readMarking, WRITTEN_POINTS } from './writtenQuestion';
 import { readStudyImages } from './studyImages';
 import { lessonPool, lessonSelections, lessonTopics, lessonUnits, type LessonCandidate } from './lessonSpec';
 import { buildMatrixExport, defaultMatrixExportSettings, type MatrixExportSettings } from './matrixExport';
@@ -105,7 +105,7 @@ export const essayOf = (candidate: Cand, points: Points, marks: Marks) =>
 export function readEssays(bank: Bank, chosen: readonly string[], points: Points, marks: Marks) {
     const essays = new Map<string, Essay>();
     for (const id of chosen) { const candidate = bank.byId.get(id); if (candidate?.item.type === 'written') essays.set(id, essayOf(candidate, points, marks)); }
-    const gaps = [...essays.values()].map(essay => tidy(essay.target - essayPrice(points)));
+    const gaps = [...essays.values()].map(essay => tidy(essay.total - essayPrice(points)));
     return { essays, own: gaps.some(Boolean) ? tidy(sum(gaps)) : undefined };
 }
 /** Câu thay cho câu cũ giữ điểm riêng của câu cũ; điểm của câu không còn trong đề thì bỏ. */
@@ -113,7 +113,7 @@ export function carryMarks(marks: Marks, before: readonly string[], after: reado
     const next: Marks = Object.fromEntries(Object.entries(marks).filter(([id]) => after.includes(id)));
     if (before.length === after.length) before.forEach((id, index) => {
         const essay = essays.get(id), mark = marks[id];
-        if (after[index] !== id && !after.includes(id) && !before.includes(after[index]) && essay && (mark?.parts || mark?.want !== undefined)) next[after[index]] = { want: essay.target };
+        if (after[index] !== id && !after.includes(id) && !before.includes(after[index]) && essay && (mark?.parts || mark?.want !== undefined)) next[after[index]] = { want: essay.total };
     });
     return next;
 }
@@ -292,7 +292,7 @@ export function twinExam(bank: Bank, chosen: readonly string[], points: Points, 
 /** `own`: phần chênh của các câu tự luận mang điểm riêng; không có nghĩa là mọi câu theo điểm chung. */
 export interface Plan { wanted: Wanted; points: Points; own?: number }
 export const MAX_COUNT = 40;
-export const MAX_ESSAY = 10;
+const MAX_ESSAY = 10;
 const whole = (value: number) => Math.abs(value - Math.round(value)) < 1e-6;
 /** Điểm một câu của dạng; undefined khi trắc nghiệm để điểm riêng từng mức. */
 export function priceOf(type: QType, points: Points) {
@@ -321,21 +321,23 @@ export function balancePlan(plan: Plan, edited: QType | undefined, scale: number
     return next;
 }
 export type PlanField = 'diem' | 'cau' | 'gia';
-/** Tự luận: đổi điểm mỗi câu thì giữ số câu; đổi điểm cả phần thì giữ điểm mỗi câu nếu chia hết, không thì để giáo viên chọn. */
-function editEssayPlan(plan: Plan, field: PlanField, value: number, auto: boolean, done: (plan: Plan) => Plan): { plan?: Plan; why?: string; options: Plan[] } {
+/** Điểm cao nhất của một câu tự luận: bằng thang điểm, ít nhất là 10. */
+export const mostEssay = (scale: number) => Math.max(MAX_ESSAY, scale);
+/** Tự luận: đổi điểm mỗi câu thì giữ số câu, gõ bao nhiêu cũng nhận; đổi điểm cả phần thì giữ điểm mỗi câu nếu chia hết, không thì để giáo viên chọn. */
+function editEssayPlan(plan: Plan, field: PlanField, value: number, auto: boolean, most: number, done: (plan: Plan) => Plan): { plan?: Plan; why?: string; options: Plan[] } {
     const count = plan.wanted.written, price = essayPrice(plan.points), say = (number: number) => String(tidy(number)).replace('.', ',');
-    const steps = (number: number) => whole(number / MARKING_STEP) ? [number] : [Math.floor(number / MARKING_STEP) * MARKING_STEP, Math.ceil(number / MARKING_STEP) * MARKING_STEP];
     const set = (items: number, each: number) => done(withPart(plan, 'written', items, tidy(each)));
     if (field === 'gia') {
-        const fits = steps(value).filter(each => each >= MARKING_STEP && each <= MAX_ESSAY);
-        return fits.length === 1 && fits[0] === value ? { plan: set(count, value), options: [] }
-            : { why: value > MAX_ESSAY ? 'Mỗi câu tự luận nhiều nhất ' + MAX_ESSAY + ' điểm.' : 'Điểm tự luận đi theo bậc 0,25.', options: fits.map(each => set(count, each)) };
+        return value <= most ? { plan: set(count, value), options: [] } : { why: 'Mỗi câu tự luận nhiều nhất ' + say(most) + ' điểm.', options: [] };
     }
     if (!value) return { plan: set(0, price), options: [] };
     if ((auto || !count) && whole(value / price) && value / price <= MAX_COUNT) return { plan: set(Math.round(value / price), price), options: [] };
-    if (!auto && count && whole(value / count / MARKING_STEP) && value / count <= MAX_ESSAY) return { plan: set(count, value / count), options: [] };
-    const ways = steps(value).flatMap(score => [1, 2, 3, 4, 5, 6].map(items => ({ items, each: score / items }))).filter(({ each }) => whole(each / MARKING_STEP) && each >= 1 && each <= 5)
-        .sort((a, b) => Math.abs(a.items - count) - Math.abs(b.items - count) || Math.abs(a.each - price) - Math.abs(b.each - price)).slice(0, 3).sort((a, b) => a.items - b.items);
+    if (!auto && count && whole(value / count / 0.01) && value / count <= most) return { plan: set(count, value / count), options: [] };
+    // Cách chia ra điểm tròn đứng trước, rồi tới số câu gần nhất.
+    const rough = (each: number) => whole(each / 0.25) ? 0 : whole(each / 0.05) ? 1 : 2;
+    const all = [1, 2, 3, 4, 5, 6].map(items => ({ items, each: value / items })).filter(({ each }) => whole(each / 0.01) && each <= most);
+    const usual = all.filter(({ each }) => each >= 1 && each <= 5);
+    const ways = (usual.length ? usual : all).sort((a, b) => rough(a.each) - rough(b.each) || Math.abs(a.items - count) - Math.abs(b.items - count) || Math.abs(a.each - price) - Math.abs(b.each - price)).slice(0, 3).sort((a, b) => a.items - b.items);
     return { why: say(value) + ' điểm không chia chẵn cho ' + (auto || !count ? 'câu ' + say(price) + ' điểm.' : count + ' câu.'), options: ways.map(({ items, each }) => set(items, each)) };
 }
 /** Giáo viên sửa một ô của bảng số câu và điểm. Số không chia chẵn thì trả về các cách gần nhất để giáo viên chọn, không tự làm tròn. */
@@ -345,7 +347,7 @@ export function editPlan(plan: Plan, field: PlanField, type: QType, value: numbe
     const near = (counts: number[], make: (count: number) => Plan) => [...new Set(counts)].filter(item => item > 0 && item <= MAX_COUNT).map(make);
     const done = (next: Plan) => auto ? balancePlan(next, type, scale, mixed) : next;
     if (field === 'cau') return { plan: done(withPart(plan, type, Math.min(MAX_COUNT, Math.max(0, Math.round(value))))), options: [] };
-    if (type === 'written') return editEssayPlan(plan, field, value, auto, done);
+    if (type === 'written') return editEssayPlan(plan, field, value, auto, mostEssay(scale), done);
     if (field === 'gia') {
         if (!auto || !score || price === undefined || whole(score / value) && score / value <= MAX_COUNT) return { plan: done(withPart(plan, type, auto && score && price !== undefined ? Math.round(score / value) : count, value)), options: [] };
         return { why: say(score) + ' điểm không chia chẵn cho câu ' + say(value) + ' điểm.', options: near([Math.floor(score / value), Math.ceil(score / value)], item => done(withPart(plan, type, item, value))) };
