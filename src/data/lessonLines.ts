@@ -85,6 +85,8 @@ const CHAPTER_III: LineSpec[] = [
     ["P24-V", 24, 3, "DX", "", "Vận dụng được công thức P = A/t để tính công suất, công, thời gian."],
     ["P25-B", 25, 1, "DX", "", "Nêu được định lí động năng: độ biến thiên động năng bằng tổng công của ngoại lực."],
     ["P25-H", 25, 2, "DX", "", "Xác định được thế năng tăng hay giảm và sự phụ thuộc của thế năng vào mốc thế năng."],
+    ["P25-H2", 25, 2, "DX", "", "Phân tích được sự phụ thuộc của động năng vào khối lượng, tốc độ và hệ quy chiếu."],
+    ["P25-V", 25, 3, "DX", "", "Vận dụng được công thức tính động năng trong một số trường hợp đơn giản."],
 ];
 
 export const LESSON_LINES: readonly LessonLine[] = CHAPTER_III.map(([id, lesson, level, source, reference, text, alias]) => ({
