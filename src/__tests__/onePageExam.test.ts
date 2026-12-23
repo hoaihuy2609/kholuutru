@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { SelectedQuestionItem } from '../services/examLatexService';
 import { LESSON_LINES } from '../data/lessonLines';
-import { balancePlan, deriveExam, editPlan, LESSONS, loadBank, makeExam, pickOne, planTotal, sortIds, twinExam, TYPES,
+import { dropPart, followPrice, restorePart, setPart, setStep, type Marks } from '../utils/essayMarks';
+import { balancePlan, carryMarks, deriveExam, editPlan, goalsOf, LESSONS, loadBank, makeExam, pickOne, planTotal, sortIds, twinExam, TYPES,
     type BankEntry, type Plan, type PlanField, type QType, type Wanted } from '../utils/onePageExam';
 
 const frame: Plan = { wanted: { trac_nghiem: 12, dung_sai: 2, tu_luan: 4, written: 2 },
@@ -46,6 +47,86 @@ describe('bảng số câu và điểm', () => {
             for (const other of others) expect(next.wanted[other.type]).toBe(now.wanted[other.type]);
             now = next;
         }
+    });
+});
+
+/** Câu tự luận ba ý, mỗi ý hai bước 0,25 điểm, như phần lớn câu trong kho. */
+const essay = (id: string, lesson = 25): BankEntry => {
+    const lines = [2, 3, 3].map(level => LESSON_LINES.find(item => item.lesson === lesson && item.level === level)!);
+    return { chapterId: 'g10-ch3', grade: 10, lesson, programmeMatch: 'direct', specLines: lines.map(line => line.id), competencies: ['1.1', '2.1', '3.1'], outcomes: lines.map(line => line.text),
+        item: { id, questionNo: 'Câu 1', qText: 'Đề', type: 'written', statements: ['mot', 'hai', 'ba'].map((claim, index) => ({ label: 'abc'[index], claim, cognitive_level: lines[index].level,
+            marking: [{ text: claim + ' 1', points: 0.25 }, { text: claim + ' 2', points: 0.25 }] })) } as unknown as SelectedQuestionItem };
+};
+const totals = (exam: { doc: { totalScore: number; units: { points: number }[] } }) => [exam.doc.totalScore, ...exam.doc.units.map(unit => unit.points)];
+
+describe('điểm tự luận', () => {
+    const bank = loadBank([essay('x'), essay('y')]);
+    const at = (price: number) => ({ ...frame.points, 'written:0': price });
+    const exam = (price: number, marks: Marks = {}, outcomes = {}, ids = ['x']) => deriveExam(bank, ids, at(price), { targetScore: 10 }, outcomes, {}, marks);
+    it('mặc định 1,5 điểm, đúng như hướng dẫn chấm trong kho', () => {
+        const now = deriveExam(bank, ['x'], frame.points, {}, {}, {});
+        expect(totals(now)).toEqual([1.5, 0.5, 0.5, 0.5]);
+        expect(now.items[0].statements).toEqual(bank.byId.get('x')!.item.statements);
+    });
+    it('đổi điểm chung: mọi mức từ 1,5 trở lên đều chia đủ, bậc 0,25, không đụng câu trong kho', () => {
+        const before = JSON.stringify(bank.byId.get('x')!.item);
+        for (let price = 1.5; price <= 10; price += 0.25) {
+            const now = exam(price), steps = now.items[0].statements!.flatMap(part => part.marking!.map(step => step.points));
+            expect(now.doc.totalScore).toBe(price);
+            expect(steps.every(value => value >= 0.25 && Number.isInteger(value / 0.25))).toBe(true);
+        }
+        expect(totals(exam(2))).toEqual([2, 0.5, 0.5, 1]);
+        expect(totals(exam(3))).toEqual([3, 1, 1, 1]);
+        expect(JSON.stringify(bank.byId.get('x')!.item)).toBe(before);
+    });
+    it('không đủ điểm cho mọi bước thì báo, giáo viên bỏ một ý là vừa; lấy lại thì như cũ', () => {
+        const stuck = exam(1), read = stuck.essays.get('x')!;
+        expect([read.short, read.total, read.target]).toEqual([true, 1.5, 1]);
+        const mark = dropPart(read, 1), done = exam(1, { x: mark });
+        expect(totals(done)).toEqual([1, 0.5, 0.5]);
+        expect(done.items[0].statements!.map(part => part.label + part.claim)).toEqual(['amot', 'bba']);
+        expect(done.own).toBeUndefined();
+        expect(restorePart(done.essays.get('x')!, 1, mark)).toEqual({});
+    });
+    it('bỏ ý thì dòng yêu cầu cần đạt và chỗ sửa tay vẫn đúng ý', () => {
+        const now = exam(1, { x: { drop: [0] } }, { 'x|1': 'Sửa tay ý b' });
+        expect(now.doc.units.map(unit => unit.outcome)).toEqual(['Sửa tay ý b', LESSON_LINES.find(line => line.id === bank.byId.get('x')!.specLines![2])!.text]);
+        expect(goalsOf(now.byId.get('x')!, { 'x|1': 'Sửa tay ý b' })[0].text).toBe('Sửa tay ý b');
+        expect(now.stable(now.doc.units[0].key)).toBe('x|1');
+    });
+    it('đổi điểm một ý, một bước: hai câu khác điểm nhau', () => {
+        const start = exam(1.5, {}, {}, ['x', 'y']), first = setPart(start.essays.get('x')!, 2, 1);
+        const now = exam(1.5, { x: first }, {}, ['x', 'y']);
+        expect(totals(now)).toEqual([3.5, 0.5, 0.5, 1, 0.5, 0.5, 0.5]);
+        expect(now.own).toBe(0.5);
+        expect(planTotal({ ...frame, own: now.own }, 0)).toBe(10.5);
+        const step = exam(1.5, { x: setStep(now.essays.get('x')!, 2, 0, 0.25) }, {}, ['x', 'y']);
+        expect(step.items[0].statements![2].marking!.map(item => item.points)).toEqual([0.25, 0.5]);
+        expect(followPrice({ x: { drop: [1], parts: first.parts }, y: first })).toEqual({ x: { drop: [1] } });
+    });
+    it('câu thay thế giữ điểm riêng của câu cũ', () => {
+        const marks = { x: setPart(exam(1.5).essays.get('x')!, 2, 1) };
+        const next = carryMarks(marks, ['x'], ['y'], exam(1.5, marks).essays);
+        expect(next).toEqual({ y: { want: 2 } });
+        expect(exam(1.5, next, {}, ['y']).doc.totalScore).toBe(2);
+        expect(carryMarks(marks, ['x'], [], exam(1.5, marks).essays)).toEqual({});
+    });
+    it('bảng 1: đổi điểm mỗi câu thì giữ số câu, trắc nghiệm bù lại', () => {
+        const next = editPlan(frame, 'gia', 'written', 2, true, 10, 0).plan!;
+        expect(next.wanted).toEqual({ trac_nghiem: 8, dung_sai: 2, tu_luan: 4, written: 2 });
+        expect(planTotal(next, 0)).toBe(10);
+        expect(editPlan({ ...frame, own: 0.5 }, 'gia', 'written', 1.5, false, 10, 0).plan).not.toHaveProperty('own');
+        expect(editPlan(frame, 'gia', 'written', 1.6, true, 10, 0).options.map(option => option.points['written:0'])).toEqual([1.5, 1.75]);
+        expect(editPlan(frame, 'diem', 'written', 4, false, 10, 0).plan!.points['written:0']).toBe(2);
+    });
+    it('bù bằng dạng giữ được điểm mỗi câu trước, không tự đổi điểm trắc nghiệm giáo viên đã đặt', () => {
+        const own: Plan = { wanted: { trac_nghiem: 15, dung_sai: 2, tu_luan: 8, written: 2 }, points: { ...frame.points, 'trac_nghiem:1': 0.2, 'trac_nghiem:2': 0.2, 'trac_nghiem:3': 0.2, 'tu_luan:3': 0.25 }, own: 0.5 };
+        const next = balancePlan(own, 'written', 10, 0);
+        expect(next.wanted).toEqual({ trac_nghiem: 15, dung_sai: 2, tu_luan: 6, written: 2 });
+        expect(planTotal(next, 0)).toBe(10);
+    });
+    it('bản lưu lệch với kho thì vẫn mở được', () => {
+        expect(totals(exam(1.5, { x: { drop: [0, 1, 2], parts: [[1]] } }))).toEqual([1.5, 0.5, 0.5, 0.5]);
     });
 });
 

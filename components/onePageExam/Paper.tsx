@@ -9,6 +9,20 @@ const scoped = (html: string) => (html.match(/<style>([\s\S]*?)<\/style>/)?.[1] 
 export const EXAM_CSS = scoped(examPrintDocument());
 export const specParts = (html: string) => ({ css: scoped(html), body: html.match(/<body>([\s\S]*)<\/body>/)?.[1] ?? '' });
 
+/** Đề vẽ lại thì dùng tiếp hình đã tải: hình không chớp, trang không nhảy trong lúc chờ hình. Trả về các hình đang có. */
+function reuseImages(page: HTMLElement, before: readonly HTMLImageElement[]) {
+    const ready = before.filter(image => image.complete && image.naturalWidth && !page.contains(image));
+    for (const image of page.querySelectorAll('img')) {
+        const at = before.includes(image) ? -1 : ready.findIndex(old => old.getAttribute('src') === image.getAttribute('src'));
+        if (at < 0) continue;
+        const [old] = ready.splice(at, 1);
+        [...old.attributes].forEach(({ name }) => { if (name !== 'src' && !image.hasAttribute(name)) old.removeAttribute(name); });
+        [...image.attributes].forEach(({ name, value }) => { if (name !== 'src') old.setAttribute(name, value); });
+        image.replaceWith(old);
+    }
+    return [...page.querySelectorAll('img')];
+}
+
 /** Tờ giấy: nội dung HTML của bản in đặt trong shadow root để kiểu chữ của trang không lẫn vào. */
 export function Paper({ css, html, natural, decorate, stamp, className = '', label }: {
     css: string; html: string;
@@ -22,6 +36,7 @@ export function Paper({ css, html, natural, decorate, stamp, className = '', lab
     const host = useRef<HTMLDivElement>(null);
     const page = useRef<HTMLDivElement>(null);
     const style = useRef<HTMLStyleElement>(null);
+    const images = useRef<HTMLImageElement[]>([]);
     const [, ready] = useState(0);
     useLayoutEffect(() => {
         const element = host.current!;
@@ -35,7 +50,12 @@ export function Paper({ css, html, natural, decorate, stamp, className = '', lab
     }, []);
     useLayoutEffect(() => { if (style.current) style.current.textContent = css; }, [css]);
     useLayoutEffect(() => { if (page.current) page.current.innerHTML = html; }, [html]);
-    useLayoutEffect(() => page.current ? decorate?.(page.current) : undefined, [html, stamp]);
+    useLayoutEffect(() => {
+        if (!page.current) return;
+        const clean = decorate?.(page.current);
+        images.current = reuseImages(page.current, images.current);
+        return clean;
+    }, [html, stamp]);
     useEffect(() => {
         if (!natural || !host.current) return;
         const element = host.current;
