@@ -51,13 +51,13 @@ function store(state: Saved, past: Step[]) {
 }
 
 /** Soạn đề trên một trang: bảng số câu và điểm, ma trận ở bên trái, đề hoặc bản đặc tả ở bên phải. */
-export default function OnePageExam({ candidates, onExit }: { candidates: readonly BankEntry[]; onExit: () => void }) {
+export default function OnePageExam({ candidates, onExit, onOther }: { candidates: readonly BankEntry[]; onExit: () => void; /** Sang bản mới còn lại để so sánh, vẫn trên đề đang soạn. */ onOther: () => void }) {
     const bank = useMemo(() => loadBank(candidates), [candidates]);
     // Không có kho thì không mở phần soạn: bản nháp đang lưu sẽ bị coi là toàn câu đã mất.
     if (!bank.list.length) return <div className="mx-auto max-w-md space-y-3 py-16 text-center text-stone-900">
         <p className="text-lg font-bold">Chưa tải được kho câu hỏi</p><p className="text-sm text-stone-700">Kiểm tra mạng rồi tải lại trang. Đề đang soạn dở vẫn còn trên máy này.</p>
         <div className="flex justify-center gap-2"><button type="button" className={primary} onClick={() => window.location.reload()}>Tải lại trang</button><button type="button" className={button} onClick={onExit}>Về bản cũ</button></div></div>;
-    return <Builder bank={bank} onExit={onExit} />;
+    return <Builder bank={bank} onExit={onExit} onOther={onOther} />;
 }
 
 function useMedia(query: string) {
@@ -70,7 +70,7 @@ function useMedia(query: string) {
     return matches;
 }
 
-function Builder({ bank, onExit }: { bank: Bank; onExit: () => void }) {
+function Builder({ bank, onExit, onOther }: { bank: Bank; onExit: () => void; onOther: () => void }) {
     const [{ saved, lost }] = useState(() => load(bank) ?? { saved: undefined, lost: 0 });
     const [state, setState] = useState<Saved>(() => saved ?? fresh());
     const [past, setPast] = useState<Step[]>(() => saved ? loadPast(bank) : []);
@@ -99,6 +99,8 @@ function Builder({ bank, onExit }: { bank: Bank; onExit: () => void }) {
         stored.current = now;
         store(now.state, now.past);
     }).current;
+    /** Lưu xong mới chuyển bản: bản kia mở ra đọc ngay đề vừa lưu. */
+    const compare = () => { flush(); onOther(); };
     useEffect(() => { const timer = setTimeout(flush, 300); return () => clearTimeout(timer); }, [state, past]);
     useEffect(() => { window.addEventListener('pagehide', flush); return () => { window.removeEventListener('pagehide', flush); flush(); }; }, []);
     useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(undefined), 6500); return () => clearTimeout(timer); }, [toast]);
@@ -240,8 +242,9 @@ function Builder({ bank, onExit }: { bank: Bank; onExit: () => void }) {
                 {/* Rộng bằng cột ma trận, để hàng nút của đề bắt đầu thẳng mép trái tờ đề. */}
                 <div className={'flex items-center gap-2 ' + (roomy ? 'basis-[calc(max(440px,30%)+8px)]' : 'mr-auto')}>
                     <h1 className="hidden min-w-0 items-center gap-2 font-semibold sm:flex"><span className="grid size-7 shrink-0 place-items-center rounded-md bg-[#6B7CDB] text-white"><Atom aria-hidden="true" className="size-4" /></span><span>PhysiVault</span><span className="sr-only">: soạn đề kiểm tra Vật lí 10</span>
-                        <span className="hidden whitespace-nowrap rounded bg-stone-200 px-1.5 py-0.5 text-xs font-semibold text-stone-700 md:inline">Bản dùng thử</span></h1>
-                    <button type="button" className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-sm font-semibold text-stone-700 underline-offset-4 hover:underline max-sm:-ml-2 sm:ml-2" title="Đề đang soạn ở đây vẫn được giữ" onClick={onExit}><ArrowLeft aria-hidden="true" className="size-4" />Về bản cũ</button>
+                        <span className="hidden whitespace-nowrap rounded bg-stone-200 px-1.5 py-0.5 text-xs font-semibold text-stone-700 md:inline">Bản mới</span></h1>
+                    <button type="button" className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-sm font-semibold text-stone-700 underline-offset-4 hover:underline max-sm:-ml-2 sm:ml-2" title="Đề đang soạn ở đây vẫn được giữ" onClick={onExit}><ArrowLeft aria-hidden="true" className="size-4 max-sm:hidden" /><span className="max-sm:hidden">Về bản cũ</span><span className="sm:hidden">Bản cũ</span></button>
+                    <button type="button" className="inline-flex min-h-11 items-center whitespace-nowrap rounded-lg px-2 text-sm font-semibold text-stone-700 underline-offset-4 hover:underline" title="Mở đề đang soạn bằng bản mới ver 2 để so sánh" onClick={compare}><span className="max-sm:hidden">Xem ver 2</span><span className="sm:hidden">Ver 2</span></button>
                 </div>
                 {roomy && <div ref={setBar} className="mr-auto flex items-center gap-1.5" />}
                 <button type="button" className={button + ' !min-h-11 whitespace-nowrap disabled:opacity-40'} disabled={!last} title={last && 'Bỏ bước vừa làm: ' + last.text} onClick={undo}><Undo2 aria-hidden="true" className="size-4" />Hoàn tác</button>

@@ -276,6 +276,14 @@ export function goalsOf(candidate: Cand, outcomes: Record<string, string>) {
     }
     return goals;
 }
+/** Tên ghi trên dải dưới mỗi câu. Ô trắc nghiệm đã có mức độ trong tên; các dạng khác thì ghi mức của các ý trong câu. */
+export function questionLabel(candidate: Cand, goals: { levels: number[] }[]) {
+    const levels = candidate.item.type === 'trac_nghiem' ? [] : [...new Set(goals.flatMap(goal => goal.levels))].sort();
+    return [cellName(candidate.lesson, candidate.col), levels.map(level => LEVEL_NAMES[level]).join(', ')].filter(Boolean).join(' · ');
+}
+/** Chữ đậm đầu dòng yêu cầu cần đạt: câu nhiều ý thì ghi rõ ý nào, mức nào. */
+export const goalLabel = ({ labels, levels }: { labels: string[]; levels: number[] }) => labels.length
+    ? 'Ý ' + labels.map(label => label.replace(')', '')).join(', ') + ' (' + levels.map(level => LEVEL_SHORT[level]).join(', ') + '): ' : 'Yêu cầu cần đạt: ';
 
 /** Đề tương đương: giữ nguyên số câu ở mọi ô của ma trận, thay hết câu. Ô nào kho hết câu thì giữ câu cũ. */
 export function twinExam(bank: Bank, chosen: readonly string[], points: Points, seen: ReadonlySet<string>) {
