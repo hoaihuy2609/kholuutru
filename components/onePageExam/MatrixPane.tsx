@@ -28,9 +28,7 @@ function Cell({ label, value, on, onSelect, onCount }: { label: string; value: n
 }
 
 /** Bảng đầu tiên: giáo viên định điểm từng phần và số câu. Bật tự cân thì Trắc nghiệm và Trả lời ngắn tự bù cho đủ thang điểm. */
-function Structure({ plan, mixed, scale, auto, setAuto, onPlan, long, onQuestion }: { plan: Plan; mixed: number; scale: number; auto: boolean; setAuto: (value: boolean) => void; onPlan: (plan: Plan, edited?: QType) => void;
-    /** Câu tự luận có nhiều bước chấm quá, chưa xuống được mức điểm đã đặt. */
-    long: { id: string; number?: number; total: number; target: number }[]; onQuestion: (id: string) => void }) {
+function Structure({ plan, mixed, scale, auto, setAuto, onPlan }: { plan: Plan; mixed: number; scale: number; auto: boolean; setAuto: (value: boolean) => void; onPlan: (plan: Plan, edited?: QType) => void }) {
     const [draft, setDraft] = useState<{ key: string; text: string }>();
     const [ask, setAsk] = useState<{ why: string; type: QType; options: Plan[] }>();
     useEffect(() => setAsk(undefined), [plan.wanted, plan.points, plan.own, auto, scale]);
@@ -42,6 +40,7 @@ function Structure({ plan, mixed, scale, auto, setAuto, onPlan, long, onQuestion
         const price = priceOf(type, plan.points), count = plan.wanted[type], by = price ? gap / price : 0, near = Math.round(by);
         return near && count && Math.abs(by - near) < 1e-6 && (near > 0 ? near <= 8 && count + near <= MAX_COUNT : -near <= count / 2) ? [{ type, count, by: near }] : [];
     }).sort((a, b) => Math.abs(a.by) - Math.abs(b.by)).slice(0, 2);
+    const essays = partScore(plan, 'written', mixed) * 4, odd = auto && Math.abs(essays - Math.round(essays)) > 1e-6;
     const edit = (field: PlanField, type: QType, value: number) => {
         const result = editPlan(plan, field, type, value, auto, scale, mixed);
         if (result.plan) onPlan(result.plan, type); else setAsk({ why: result.why!, type, options: result.options });
@@ -87,10 +86,8 @@ function Structure({ plan, mixed, scale, auto, setAuto, onPlan, long, onQuestion
         </table>
         {ask ? <div className="border-t border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-950" role="status"><p><strong>{ask.why}</strong>{ask.options.length ? ' Chọn một cách:' : ' Nhập số khác giúp nhé.'}</p>
             {ask.options.length > 0 && <div className="mt-1.5 flex flex-wrap gap-2">{ask.options.map(option => <button key={JSON.stringify(option)} type="button" className={button + ' !px-3'} onClick={() => onPlan(option, ask.type)}>{ask.type === 'written' ? option.wanted.written + ' câu, mỗi câu ' + vn(essayPrice(option.points)) + ' điểm' : vn(partScore(option, ask.type, mixed)) + ' điểm, ' + option.wanted[ask.type] + ' câu'}</button>)}</div>}</div>
-            : gap !== 0 && <div className="border-t border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-950" role="status"><p><strong>{gap > 0 ? 'Còn thiếu ' + vn(gap) : 'Đang dư ' + vn(-gap)} điểm.</strong> {fixes.length ? 'Bấm để đổi số câu cho đủ:' : 'Sửa điểm hoặc số câu ở trên cho đủ.'}</p>
+            : gap !== 0 && <div className="border-t border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-950" role="status"><p><strong>{gap > 0 ? 'Còn thiếu ' + vn(gap) : 'Đang dư ' + vn(-gap)} điểm.</strong> {fixes.length ? 'Bấm để đổi số câu cho đủ:' : (odd ? 'Điểm Tự luận đang lẻ nên Trắc nghiệm, Trả lời ngắn không bù khít được. ' : '') + 'Sửa điểm hoặc số câu ở trên cho đủ.'}</p>
                 {fixes.length > 0 && <div className="mt-1.5 flex flex-wrap gap-2">{fixes.map(fix => <button key={fix.type} type="button" className={button + ' !px-3'} onClick={() => onPlan({ ...plan, wanted: { ...plan.wanted, [fix.type]: fix.count + fix.by } }, fix.type)}>{fix.by > 0 ? <Plus aria-hidden="true" className="size-4" /> : <Minus aria-hidden="true" className="size-4" />}{Math.abs(fix.by)} câu {typeOf(fix.type).name}</button>)}</div>}</div>}
-        {long.length > 0 && <div className="border-t border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-950" role="status"><p><strong>Câu {long.map(({ number }) => number).join(', ')} phần Tự luận chưa xuống {[...new Set(long.map(({ target }) => vn(target)))].join('; ')} điểm được,</strong> đang là {[...new Set(long.map(({ total }) => vn(total)))].join('; ')} điểm vì có nhiều bước chấm. Bỏ bớt ý trong câu là được.</p>
-            <div className="mt-1.5 flex flex-wrap gap-2">{long.map(({ id, number }) => <button key={id} type="button" className={button + ' !px-3'} onClick={() => onQuestion(id)}>Tới câu {number}</button>)}</div></div>}
     </section>;
 }
 
@@ -118,8 +115,7 @@ export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelec
     const side = 'grid size-10 shrink-0 place-items-center text-stone-800 hover:bg-amber-100 disabled:opacity-30 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-amber-800';
 
     return <div className="space-y-3">
-        <Structure plan={plan} mixed={mixed} scale={scale} auto={auto} setAuto={setAuto} onPlan={onPlan} onQuestion={onQuestion}
-            long={exam.items.flatMap(item => { const essay = exam.essays.get(item.id); return essay?.short ? [{ id: item.id, number: exam.numbers.get(item.id), total: essay.total, target: essay.target }] : []; })} />
+        <Structure plan={plan} mixed={mixed} scale={scale} auto={auto} setAuto={setAuto} onPlan={onPlan} />
         <section className={card + ' overflow-hidden'} aria-labelledby="mt-ten">
             <div className="px-3 pb-2.5 pt-3"><h2 id="mt-ten" className="text-base font-bold">2. Ma trận</h2>
                 <p className="text-sm text-stone-700" role="status">{!missing && !over ? (exam.items.length ? <strong className="text-emerald-800">Đã chia đủ {exam.items.length} câu.</strong> : 'Nhập số câu ở bảng 1 trước.')

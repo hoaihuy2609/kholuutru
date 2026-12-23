@@ -5,7 +5,7 @@ import '../../src/fonts/latin-modern/latin-modern.css';
 import { DEFAULT_EXAM_STYLE, type ExamStyleConfig } from '../../src/services/examLatexService';
 import { examImageKey, examImageWidth, type ExamImageWidths } from '../../src/utils/examImageSizes';
 import { MAX_QUESTION_IMAGE_WIDTH, MIN_QUESTION_IMAGE_WIDTH } from '../../src/utils/questionImage';
-import { balancePlan, carryMarks, cellName, cellOf, colOf, deriveExam, essayPrice, LESSONS, loadBank, makeExam, partScore, pickOne, priceOf, pointOf, readEssays, selOf, sortIds, twinExam, typeOf, TYPES, COLS, type Plan, type Bank, type BankEntry, type Points, type QType, type Ratio, type Sel, type Wanted } from '../../src/utils/onePageExam';
+import { balancePlan, carryMarks, cellName, cellOf, colOf, deriveExam, LESSONS, loadBank, makeExam, mostEssay, partScore, pickOne, priceOf, pointOf, readEssays, selOf, sortIds, twinExam, typeOf, TYPES, COLS, type Plan, type Bank, type BankEntry, type Points, type QType, type Ratio, type Sel, type Wanted } from '../../src/utils/onePageExam';
 import { followPrice, type Mark, type Marks } from '../../src/utils/essayMarks';
 import { FRAME, MatrixPane } from './MatrixPane';
 import { ExamPane, type Flash, type View } from './ExamPane';
@@ -139,7 +139,7 @@ function Builder({ bank, onExit }: { bank: Bank; onExit: () => void }) {
         const read = readEssays(bank, chosen, points, nextMarks), totals = [...read.essays.values()];
         let next: Plan = { wanted, points, own: read.own };
         // Mọi câu cùng một điểm mới thì đó là điểm chung ở bảng 1.
-        if (next.own !== undefined && totals.length === wanted.written && totals.every(essay => !essay.short && essay.total === totals[0].total)) next = { wanted, points: { ...points, 'written:0': totals[0].total } };
+        if (next.own !== undefined && totals.length === wanted.written && totals[0].total > 0 && totals.every(essay => essay.total === totals[0].total)) next = { wanted, points: { ...points, 'written:0': totals[0].total } };
         if (auto) next = balancePlan(next, 'written', scale, mixed);
         const rest = moves(next, 'written');
         change({ marks: nextMarks, wanted: next.wanted, points: next.points }, text + (rest ? ' ' + rest : ''));
@@ -243,7 +243,7 @@ function Builder({ bank, onExit }: { bank: Bank; onExit: () => void }) {
             <div className={'min-w-0 min-[900px]:block ' + (pane === 'de' ? '' : 'hidden')}>
                 <ExamPane bank={bank} exam={exam} config={shown} partPoints={extra.partPoints} view={view} setView={value => { setView(value); setImage(undefined); }} sel={sel} onSelect={selectQuestion} flash={flash}
                     showAnswers={showAnswers} setShowAnswers={setShowAnswers} outcomes={outcomes} onPick={id => setPicking({ mode: 'swap', id })} onRemove={remove} onAdd={(type: QType) => setPicking({ mode: 'add', type })}
-                    onImage={(id, src, label) => setImage({ id, src, label })} onHeader={() => setOpen('dau')} onTwin={twin} marks={marks} onMark={setMark} onSay={say} price={essayPrice(points)} visible={wide || pane === 'de'}
+                    onImage={(id, src, label) => setImage({ id, src, label })} onHeader={() => setOpen('dau')} onTwin={twin} marks={marks} onMark={setMark} onSay={say} most={mostEssay(scale)} visible={wide || pane === 'de'}
                     onOutcome={(keys, text) => change({ outcomes: { ...outcomes, ...Object.fromEntries(keys.map(key => [exam.stable(key), text])) } }, 'Đã sửa một yêu cầu cần đạt.')} onJump={goQuestion} hasEdits={exam.editedKeys.size > 0} onClearEdits={() => change({ outcomes: {} }, 'Đã trả các yêu cầu cần đạt về như cũ.')} />
             </div>
         </div>

@@ -68,25 +68,39 @@ describe('điểm tự luận', () => {
         expect(totals(now)).toEqual([1.5, 0.5, 0.5, 0.5]);
         expect(now.items[0].statements).toEqual(bank.byId.get('x')!.item.statements);
     });
-    it('đổi điểm chung: mọi mức từ 1,5 trở lên đều chia đủ, bậc 0,25, không đụng câu trong kho', () => {
+    it('đổi điểm chung: mức nào cũng chia đủ, từ 1,5 trở lên thì chia bậc 0,25, không đụng câu trong kho', () => {
         const before = JSON.stringify(bank.byId.get('x')!.item);
-        for (let price = 1.5; price <= 10; price += 0.25) {
-            const now = exam(price), steps = now.items[0].statements!.flatMap(part => part.marking!.map(step => step.points));
+        for (let cents = 1; cents <= 1000; cents++) {
+            const price = cents / 100, now = exam(price), steps = now.items[0].statements!.flatMap(part => part.marking!.map(step => step.points));
             expect(now.doc.totalScore).toBe(price);
-            expect(steps.every(value => value >= 0.25 && Number.isInteger(value / 0.25))).toBe(true);
+            expect(steps.every(value => value >= 0 && Math.abs(value * 100 - Math.round(value * 100)) < 1e-6)).toBe(true);
+            if (price >= 0.06) expect(Math.min(...steps)).toBeGreaterThan(0);
+            if (price >= 1.5 && cents % 25 === 0) expect(steps.every(value => Number.isInteger(value / 0.25))).toBe(true);
+            expect(now.essays.get('x')!.fine).toBe(steps.some(value => value < 0.25));
         }
         expect(totals(exam(2))).toEqual([2, 0.5, 0.5, 1]);
         expect(totals(exam(3))).toEqual([3, 1, 1, 1]);
         expect(JSON.stringify(bank.byId.get('x')!.item)).toBe(before);
     });
-    it('không đủ điểm cho mọi bước thì báo, giáo viên bỏ một ý là vừa; lấy lại thì như cũ', () => {
-        const stuck = exam(1), read = stuck.essays.get('x')!;
-        expect([read.short, read.total, read.target]).toEqual([true, 1.5, 1]);
+    it('1 điểm mà có 6 bước chấm thì chia bước nhỏ hơn; bỏ một ý thì vẫn 1 điểm, chia lại tròn; lấy lại thì như cũ', () => {
+        const now = exam(1), read = now.essays.get('x')!;
+        expect(now.items[0].statements!.flatMap(part => part.marking!.map(step => step.points)).sort()).toEqual([0.15, 0.15, 0.15, 0.15, 0.2, 0.2]);
+        expect([read.fine, read.total, now.own]).toEqual([true, 1, undefined]);
         const mark = dropPart(read, 1), done = exam(1, { x: mark });
         expect(totals(done)).toEqual([1, 0.5, 0.5]);
         expect(done.items[0].statements!.map(part => part.label + part.claim)).toEqual(['amot', 'bba']);
         expect(done.own).toBeUndefined();
         expect(restorePart(done.essays.get('x')!, 1, mark)).toEqual({});
+    });
+    it('gõ điểm lẻ hoặc 0 cho một ý, một bước đều nhận', () => {
+        const start = exam(1.5).essays.get('x')!;
+        expect(totals(exam(1.5, { x: setPart(start, 0, 0.35) }))).toEqual([1.35, 0.35, 0.5, 0.5]);
+        expect(totals(exam(1.5, { x: setPart(start, 0, 0) }))).toEqual([1, 0, 0.5, 0.5]);
+        const step = exam(1.5, { x: setStep(start, 2, 0, 0) });
+        expect(step.items[0].statements![2].marking!.map(item => item.points)).toEqual([0, 0.25]);
+        expect(step.own).toBe(-0.25);
+        const again = setPart(exam(1.5, { x: setPart(start, 0, 0) }).essays.get('x')!, 0, 0.5);
+        expect(totals(exam(1.5, { x: again }))).toEqual([1.5, 0.5, 0.5, 0.5]);
     });
     it('bỏ ý thì dòng yêu cầu cần đạt và chỗ sửa tay vẫn đúng ý', () => {
         const now = exam(1, { x: { drop: [0] } }, { 'x|1': 'Sửa tay ý b' });
@@ -116,7 +130,13 @@ describe('điểm tự luận', () => {
         expect(next.wanted).toEqual({ trac_nghiem: 8, dung_sai: 2, tu_luan: 4, written: 2 });
         expect(planTotal(next, 0)).toBe(10);
         expect(editPlan({ ...frame, own: 0.5 }, 'gia', 'written', 1.5, false, 10, 0).plan).not.toHaveProperty('own');
-        expect(editPlan(frame, 'gia', 'written', 1.6, true, 10, 0).options.map(option => option.points['written:0'])).toEqual([1.5, 1.75]);
+        const odd = editPlan(frame, 'gia', 'written', 1.55, true, 10, 0).plan!;
+        expect([odd.points['written:0'], odd.wanted.trac_nghiem, planTotal(odd, 0)]).toEqual([1.55, 12, 10.1]);
+        expect(planTotal(editPlan(odd, 'gia', 'written', 2, true, 10, 0).plan!, 0)).toBe(10);
+        expect(editPlan(frame, 'gia', 'written', 10.5, true, 10, 0).plan).toBeUndefined();
+        expect(editPlan(frame, 'gia', 'written', 10.5, true, 20, 0).plan!.points['written:0']).toBe(10.5);
+        const ways = (value: number) => editPlan(frame, 'diem', 'written', value, true, 10, 0).options.map(option => [option.wanted.written, option.points['written:0']]);
+        expect([ways(4), ways(3.1), ways(0.5)]).toEqual([[[1, 4], [2, 2], [4, 1]], [[1, 3.1], [2, 1.55]], [[1, 0.5], [2, 0.25], [5, 0.1]]]);
         expect(editPlan(frame, 'diem', 'written', 4, false, 10, 0).plan!.points['written:0']).toBe(2);
     });
     it('bù bằng dạng giữ được điểm mỗi câu trước, không tự đổi điểm trắc nghiệm giáo viên đã đặt', () => {
