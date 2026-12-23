@@ -51,10 +51,13 @@ export function Modal({ title, children, onClose, side = false, wide = false, fo
     const id = useId();
     useEffect(() => {
         const element = dialog.current!;
-        const overflow = document.body.style.overflow;
+        const { overflow, paddingRight } = document.body.style;
+        // Khóa cuộn làm mất thanh cuộn; bù đúng bề rộng của nó để trang phía sau không nhích ngang.
+        const bar = window.innerWidth - document.documentElement.clientWidth;
         element.showModal();
         document.body.style.overflow = 'hidden';
-        return () => { element.close(); document.body.style.overflow = overflow; };
+        if (bar > 0) document.body.style.paddingRight = bar + 'px';
+        return () => { element.close(); Object.assign(document.body.style, { overflow, paddingRight }); };
     }, []);
     return <dialog ref={dialog} aria-labelledby={id} onCancel={event => { event.preventDefault(); onClose(); }}
         onClick={event => { if (event.target === event.currentTarget) onClose(); }}

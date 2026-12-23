@@ -64,7 +64,12 @@ export function Paper({ css, html, natural, least = 0.42, decorate, stamp, class
     useLayoutEffect(() => {
         if (!natural || !host.current) return;
         const element = host.current;
-        const fit = () => { if (page.current && element.clientWidth) page.current.style.setProperty('zoom', String(Math.min(MOST_ZOOM, Math.max(least, element.clientWidth / natural)))); };
+        const fit = () => {
+            if (!page.current || !element.clientWidth) return;
+            const zoom = Math.min(MOST_ZOOM, Math.max(least, element.clientWidth / natural));
+            page.current.style.setProperty('zoom', String(zoom));
+            page.current.style.setProperty('--paper-zoom', String(zoom));
+        };
         const observer = new ResizeObserver(fit);
         observer.observe(element);
         fit();
