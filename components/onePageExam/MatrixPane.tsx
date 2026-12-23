@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, Minus, Plus, RotateCcw, Shuffle, Wand2, X } from 'lucide-react';
-import { balancePlan, cellName, COLS, editPlan, FIXED_POINTS, goalsOf, LESSONS, LEVEL_NAMES, MAX_COUNT, partScore, planTotal, pointOf, priceOf, TYPES, typeOf, type Bank, type Exam, type Plan, type PlanField, type Points, type QType, type Ratio, type Sel, type Wanted } from '../../src/utils/onePageExam';
+import { balancePlan, cellName, COLS, editPlan, essayPrice, FIXED_POINTS, goalsOf, LESSONS, LEVEL_NAMES, MAX_COUNT, partScore, planTotal, pointOf, priceOf, TYPES, typeOf, type Bank, type Exam, type Plan, type PlanField, type Points, type QType, type Ratio, type Sel, type Wanted } from '../../src/utils/onePageExam';
 import { button, card, field, primary, Stepper, Toggle, vn } from './controls';
 
 export const FRAME = { wanted: { trac_nghiem: 12, dung_sai: 2, tu_luan: 4, written: 2 } as Wanted, ratio: [40, 30, 30] as Ratio, duration: 45,
-    points: { 'trac_nghiem:1': 0.25, 'trac_nghiem:2': 0.25, 'trac_nghiem:3': 0.25, 'tu_luan:3': 0.5 } as Points };
+    points: { 'trac_nghiem:1': 0.25, 'trac_nghiem:2': 0.25, 'trac_nghiem:3': 0.25, 'tu_luan:3': 0.5, 'written:0': 1.5 } as Points };
 const LEVEL_COLORS = ['', 'bg-amber-300', 'bg-amber-500', 'bg-amber-800'];
 const HEADS: Record<QType, string> = { trac_nghiem: 'Trắc nghiệm', dung_sai: 'Đúng/ Sai', tu_luan: 'Trả lời ngắn', written: 'Tự luận' };
 const SUBS: Record<string, string> = { 'trac_nghiem:1': 'NB', 'trac_nghiem:2': 'TH', 'trac_nghiem:3': 'VD', 'dung_sai:0': 'câu', 'tu_luan:3': 'VD', 'written:0': 'câu' };
@@ -28,10 +28,14 @@ function Cell({ label, value, on, onSelect, onCount }: { label: string; value: n
 }
 
 /** Bảng đầu tiên: giáo viên định điểm từng phần và số câu. Bật tự cân thì Trắc nghiệm và Trả lời ngắn tự bù cho đủ thang điểm. */
-function Structure({ plan, mixed, scale, auto, setAuto, onPlan }: { plan: Plan; mixed: number; scale: number; auto: boolean; setAuto: (value: boolean) => void; onPlan: (plan: Plan, edited?: QType) => void }) {
+function Structure({ plan, mixed, scale, auto, setAuto, onPlan, long, onQuestion }: { plan: Plan; mixed: number; scale: number; auto: boolean; setAuto: (value: boolean) => void; onPlan: (plan: Plan, edited?: QType) => void;
+    /** Câu tự luận có nhiều bước chấm quá, chưa xuống được mức điểm đã đặt. */
+    long: { id: string; number?: number; total: number; target: number }[]; onQuestion: (id: string) => void }) {
     const [draft, setDraft] = useState<{ key: string; text: string }>();
     const [ask, setAsk] = useState<{ why: string; type: QType; options: Plan[] }>();
-    useEffect(() => setAsk(undefined), [plan.wanted, plan.points, auto, scale]);
+    useEffect(() => setAsk(undefined), [plan.wanted, plan.points, plan.own, auto, scale]);
+    /** Các câu tự luận khác điểm nhau thì không có một con số chung để hiện. */
+    const priceShown = (type: QType) => type === 'written' && plan.own !== undefined ? undefined : priceOf(type, plan.points);
     const total = planTotal(plan, mixed), gap = Math.round((scale - total) * 1e6) / 1e6, questions = TYPES.reduce((sum, { type }) => sum + plan.wanted[type], 0);
     // Cách bù vừa khít bằng một dạng đang có, ít câu nhất đứng trước; không gợi ý bỏ quá nửa số câu của một dạng.
     const fixes = !gap ? [] : TYPES.flatMap(({ type }) => {
@@ -51,7 +55,7 @@ function Structure({ plan, mixed, scale, auto, setAuto, onPlan }: { plan: Plan; 
             if (!text || text === '.' || !Number.isFinite(next) || next === value || field === 'gia' && !next) return;
             edit(field, type, next);
         };
-        return <input type="text" inputMode={count ? 'numeric' : 'decimal'} aria-label={label + ' ' + typeOf(type).name} placeholder="riêng"
+        return <input type="text" inputMode={count ? 'numeric' : 'decimal'} aria-label={label + ' ' + typeOf(type).name} placeholder={type === 'written' ? 'khác nhau' : 'riêng'}
             value={draft?.key === key ? draft.text : value === undefined ? '' : vn(value)} className={field_ + (field === 'gia' ? '!text-sm font-semibold' : '!text-base font-bold')}
             onFocus={event => { event.currentTarget.select(); setDraft({ key, text: value === undefined ? '' : vn(value) }); }}
             onClick={event => event.currentTarget.select()}
@@ -75,16 +79,18 @@ function Structure({ plan, mixed, scale, auto, setAuto, onPlan }: { plan: Plan; 
             <colgroup><col className="w-[19%]" />{TYPES.map(({ type }) => <col key={type} />)}<col className="w-[15%]" /></colgroup>
             <thead><tr className="text-xs font-semibold leading-tight text-white"><td className="bg-stone-100" />{TYPES.map(({ type, head }) => <th key={type} scope="col" className={'px-0.5 py-1.5 font-semibold ' + head}>{HEADS[type]}</th>)}<th scope="col" className="bg-stone-700 font-semibold">Tổng</th></tr></thead>
             <tbody>
-                <tr><th scope="row" className={left}>Điểm cả phần</th>{TYPES.map(({ type }) => <td key={type} className={cell}>{priceOf(type, plan.points) === undefined ? <span className="font-bold tabular-nums">{vn(partScore(plan, type, mixed))}</span> : box('diem', type, 'Điểm cả phần', partScore(plan, type, mixed), FIXED_POINTS[type] ?? 0.25)}</td>)}
+                <tr><th scope="row" className={left}>Điểm cả phần</th>{TYPES.map(({ type }) => <td key={type} className={cell}>{priceShown(type) === undefined ? <span className="font-bold tabular-nums">{vn(partScore(plan, type, mixed))}</span> : box('diem', type, 'Điểm cả phần', partScore(plan, type, mixed), FIXED_POINTS[type] ?? (type === 'written' ? 0.5 : 0.25))}</td>)}
                     <td className={'whitespace-nowrap leading-none tabular-nums ' + (gap ? 'text-amber-800' : 'text-emerald-800')}><strong className="block text-base leading-tight sm:text-lg">{vn(total)}</strong><span className="text-xs">trên {vn(scale)}</span></td></tr>
                 <tr><th scope="row" className={left}>Số câu</th>{TYPES.map(({ type }) => <td key={type} className={cell}>{box('cau', type, 'Số câu', plan.wanted[type], 1)}</td>)}<td className="text-base font-bold tabular-nums sm:text-lg">{questions}</td></tr>
-                <tr className="border-t border-stone-200 bg-stone-50"><th scope="row" className={left}>Điểm mỗi câu</th>{TYPES.map(({ type }) => <td key={type} className={cell}>{FIXED_POINTS[type] !== undefined ? <span className="block text-sm leading-tight tabular-nums text-stone-700" title="Dạng này có thang chấm riêng nên điểm mỗi câu cố định">{vn(FIXED_POINTS[type]!)}<span className="block text-[11px] text-stone-600">cố định</span></span> : box('gia', type, 'Điểm mỗi câu', priceOf(type, plan.points), 0.05)}</td>)}<td /></tr>
+                <tr className="border-t border-stone-200 bg-stone-50"><th scope="row" className={left}>Điểm mỗi câu</th>{TYPES.map(({ type }) => <td key={type} className={cell}>{FIXED_POINTS[type] !== undefined ? <span className="block text-sm leading-tight tabular-nums text-stone-700" title="Dạng này có thang chấm riêng nên điểm mỗi câu cố định">{vn(FIXED_POINTS[type]!)}<span className="block text-[11px] text-stone-600">cố định</span></span> : box('gia', type, 'Điểm mỗi câu', priceShown(type), type === 'written' ? 0.25 : 0.05)}</td>)}<td /></tr>
             </tbody>
         </table>
         {ask ? <div className="border-t border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-950" role="status"><p><strong>{ask.why}</strong>{ask.options.length ? ' Chọn một cách:' : ' Nhập số khác giúp nhé.'}</p>
-            {ask.options.length > 0 && <div className="mt-1.5 flex flex-wrap gap-2">{ask.options.map(option => <button key={JSON.stringify(option)} type="button" className={button + ' !px-3'} onClick={() => onPlan(option, ask.type)}>{vn(partScore(option, ask.type, mixed))} điểm, {option.wanted[ask.type]} câu</button>)}</div>}</div>
+            {ask.options.length > 0 && <div className="mt-1.5 flex flex-wrap gap-2">{ask.options.map(option => <button key={JSON.stringify(option)} type="button" className={button + ' !px-3'} onClick={() => onPlan(option, ask.type)}>{ask.type === 'written' ? option.wanted.written + ' câu, mỗi câu ' + vn(essayPrice(option.points)) + ' điểm' : vn(partScore(option, ask.type, mixed)) + ' điểm, ' + option.wanted[ask.type] + ' câu'}</button>)}</div>}</div>
             : gap !== 0 && <div className="border-t border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-950" role="status"><p><strong>{gap > 0 ? 'Còn thiếu ' + vn(gap) : 'Đang dư ' + vn(-gap)} điểm.</strong> {fixes.length ? 'Bấm để đổi số câu cho đủ:' : 'Sửa điểm hoặc số câu ở trên cho đủ.'}</p>
                 {fixes.length > 0 && <div className="mt-1.5 flex flex-wrap gap-2">{fixes.map(fix => <button key={fix.type} type="button" className={button + ' !px-3'} onClick={() => onPlan({ ...plan, wanted: { ...plan.wanted, [fix.type]: fix.count + fix.by } }, fix.type)}>{fix.by > 0 ? <Plus aria-hidden="true" className="size-4" /> : <Minus aria-hidden="true" className="size-4" />}{Math.abs(fix.by)} câu {typeOf(fix.type).name}</button>)}</div>}</div>}
+        {long.length > 0 && <div className="border-t border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-950" role="status"><p><strong>Câu {long.map(({ number }) => number).join(', ')} phần Tự luận chưa xuống {[...new Set(long.map(({ target }) => vn(target)))].join('; ')} điểm được,</strong> đang là {[...new Set(long.map(({ total }) => vn(total)))].join('; ')} điểm vì có nhiều bước chấm. Bỏ bớt ý trong câu là được.</p>
+            <div className="mt-1.5 flex flex-wrap gap-2">{long.map(({ id, number }) => <button key={id} type="button" className={button + ' !px-3'} onClick={() => onQuestion(id)}>Tới câu {number}</button>)}</div></div>}
     </section>;
 }
 
@@ -104,7 +110,7 @@ export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelec
         if (sel?.id) table.current?.querySelector('[data-lesson="' + sel.lesson + '"]')?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     }, [sel?.id]);
     const inCol = (key: string) => LESSONS.reduce((sum, lesson) => sum + (counts[lesson.id + '|' + key] ?? 0), 0);
-    const plan: Plan = { wanted, points }, mixed = COLS.filter(col => col.type === 'trac_nghiem').reduce((sum, col) => sum + inCol(col.key) * pointOf(col, points), 0);
+    const plan: Plan = { wanted, points, own: exam.own }, mixed = COLS.filter(col => col.type === 'trac_nghiem').reduce((sum, col) => sum + inCol(col.key) * pointOf(col, points), 0);
     const shared = Object.fromEntries(TYPES.map(({ type }) => [type, COLS.filter(col => col.type === type).reduce((sum, col) => sum + inCol(col.key), 0)])) as Wanted;
     const missing = TYPES.reduce((sum, { type }) => sum + Math.max(0, wanted[type] - shared[type]), 0), over = TYPES.filter(({ type }) => shared[type] > wanted[type]).map(({ type, name }) => (shared[type] - wanted[type]) + ' câu ' + name).join(', ');
     const inCell = sel ? exam.items.filter(item => { const candidate = bank.byId.get(item.id)!; return candidate.lesson === sel.lesson && candidate.col === sel.col; }) : [];
@@ -112,7 +118,8 @@ export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelec
     const side = 'grid size-10 shrink-0 place-items-center text-stone-800 hover:bg-amber-100 disabled:opacity-30 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-amber-800';
 
     return <div className="space-y-3">
-        <Structure plan={plan} mixed={mixed} scale={scale} auto={auto} setAuto={setAuto} onPlan={onPlan} />
+        <Structure plan={plan} mixed={mixed} scale={scale} auto={auto} setAuto={setAuto} onPlan={onPlan} onQuestion={onQuestion}
+            long={exam.items.flatMap(item => { const essay = exam.essays.get(item.id); return essay?.short ? [{ id: item.id, number: exam.numbers.get(item.id), total: essay.total, target: essay.target }] : []; })} />
         <section className={card + ' overflow-hidden'} aria-labelledby="mt-ten">
             <div className="px-3 pb-2.5 pt-3"><h2 id="mt-ten" className="text-base font-bold">2. Ma trận</h2>
                 <p className="text-sm text-stone-700" role="status">{!missing && !over ? (exam.items.length ? <strong className="text-emerald-800">Đã chia đủ {exam.items.length} câu.</strong> : 'Nhập số câu ở bảng 1 trước.')
@@ -149,7 +156,7 @@ export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelec
         <section className={card + ' p-3'} aria-live="polite" aria-labelledby="mt-o">
             {sel ? <><div className="flex items-start justify-between gap-2"><h3 id="mt-o" className="pt-1 text-sm font-bold">{cellName(sel.lesson, sel.col)}</h3>
                 <button type="button" aria-label="Bỏ chọn ô" className="-mr-1 -mt-0.5 grid size-9 shrink-0 place-items-center rounded-md text-stone-600 hover:bg-stone-100" onClick={() => onSelect(undefined)}><X aria-hidden="true" className="size-4" /></button></div>
-                {inCell.length ? <ul className="mt-1 flex flex-col gap-1 min-[900px]:flex-row min-[900px]:flex-wrap min-[900px]:gap-1.5">{inCell.map(item => { const goals = goalsOf(bank.byId.get(item.id)!, outcomes); return <li key={item.id}>
+                {inCell.length ? <ul className="mt-1 flex flex-col gap-1 min-[900px]:flex-row min-[900px]:flex-wrap min-[900px]:gap-1.5">{inCell.map(item => { const goals = goalsOf(exam.byId.get(item.id)!, outcomes); return <li key={item.id}>
                     <button type="button" title={'Tới câu này trong đề. Yêu cầu cần đạt: ' + (goals[0]?.text ?? '')} onClick={() => onQuestion(item.id)} className={'flex min-h-10 w-full items-start gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] leading-snug hover:bg-amber-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-800 min-[900px]:items-center ' + (sel.id === item.id ? 'bg-amber-200' : 'bg-stone-100')}>
                         <strong className="shrink-0 whitespace-nowrap text-sm text-amber-900">Câu {exam.numbers.get(item.id)}</strong><span className="line-clamp-3 min-[900px]:hidden">{goals[0]?.text}{goals.length > 1 ? ' (và ' + (goals.length - 1) + ' yêu cầu khác)' : ''}</span></button></li>; })}</ul>
                     : <p className="mt-1 text-sm text-stone-700">Ô này chưa có câu nào. Bấm dấu cộng để web lấy một câu.</p>}

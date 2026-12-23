@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { Copy, Eye, FileText, Plus, Table2 } from 'lucide-react';
 import type { ExamStyleConfig } from '../../src/services/examLatexService';
 import { matrixExportHtml } from '../../src/utils/matrixExportPrint';
 import { answerOf } from '../../src/utils/examShuffle';
-import { cellName, goalsOf, LEVEL_SHORT, TYPES, typeOf, type Bank, type Exam, type QType, type Sel } from '../../src/utils/onePageExam';
-import { EXAM_CSS, examBody, Paper, solutionHtml, specParts, withPartPoints } from './Paper';
-import { button, card } from './controls';
+import { cellName, goalsOf, LEVEL_SHORT, MAX_ESSAY, TYPES, typeOf, type Bank, type Exam, type QType, type Sel } from '../../src/utils/onePageExam';
+import { dropPart, partLeast, partTotal, restorePart, setPart, setStep, type Mark, type Marks } from '../../src/utils/essayMarks';
+import { MARKING_STEP } from '../../src/utils/writtenQuestion';
+import { EXAM_CSS, examBody, Paper, questionHtml, solutionHtml, specParts, withPartPoints } from './Paper';
+import { button, card, vn } from './controls';
 
 export type View = 'de' | 'dacta';
 const DOTS: Record<QType, string> = { trac_nghiem: '#1d4ed8', dung_sai: '#6d28d9', tu_luan: '#92400e', written: '#065f46' };
@@ -29,6 +31,13 @@ const TOOL_CSS = EXAM_CSS + `
 .answer { clear: both; margin: 0 -12px; padding: 10px 12px 12px; border-top: 1px solid #a7f3d0; border-radius: 0 0 9px 9px; background: #ecfdf5; cursor: auto; overflow-x: auto; }
 .mo .tools { border-radius: 0; } .answer .da { margin: 0 0 6px; text-indent: 0; text-align: left; font: inherit; font-weight: 700; line-height: 1.4; color: #065f46; }
 .answer [data-question-id] { margin: 0 !important; } .answer [data-question-id] > div { padding-left: 0 !important; } .answer img { max-width: 100%; } .answer table { table-layout: auto !important; } .answer tr > :last-child { white-space: nowrap; } .answer .ghi { margin: 6px 0 0; text-indent: 0; font: inherit; font-size: 15px; line-height: 1.4; color: #292524; }
+.diem { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0 2px; color: #1c1917; } .diem > span { white-space: nowrap; }
+.y { display: inline-flex; align-items: center; min-height: 36px; padding-left: 10px; background: #fff; border: 1px solid #a8a29e; border-radius: 7px; } .y label { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+select { font: inherit; font-size: 16px; font-weight: 700; color: #1c1917; background: transparent; border: 0; height: 34px; padding: 0 2px; cursor: pointer; } select:hover { background: #fef3c7; } select:focus-visible { outline: 2px solid #b45309; border-radius: 5px; }
+.boy { font: inherit; font-size: 20px; line-height: 1; color: #57534e; background: none; border: 0; border-left: 1px solid #d6d3d1; border-radius: 0 6px 6px 0; width: 34px; height: 34px; cursor: pointer; } .boy:hover { color: #991b1b; background: #fee2e2; }
+.nhac { margin: 6px 0 2px; padding: 7px 10px; text-indent: 0; text-align: left; color: #451a03; background: #fef3c7; border: 1px solid #f59e0b; border-radius: 7px; }
+.boroi { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 2px; padding: 5px 6px 5px 10px; border: 1px dashed #a8a29e; border-radius: 7px; } .boroi > div { min-width: 0; text-align: left; }
+.answer select { width: 100%; height: 30px; text-align: center; text-align-last: center; border: 1px solid #a7f3d0; border-radius: 5px; background: #fff; font-weight: 400; } .answer .da small { font-size: 14px; font-weight: 400; color: #292524; }
 .mo .dung { background: #d1fae5; box-shadow: 0 0 0 3px #d1fae5; border-radius: 3px; color: #065f46; font-weight: 700; }
 .tools .xem { color: #065f46; border-color: #6ee7b7; } .tools .xem:hover { background: #ecfdf5; } .tools .xem[aria-expanded=true] { color: #fff; background: #047857; border-color: #047857; }
 .moi { animation: moi 2.2s ease-out; } @keyframes moi { 0%, 35% { background: #fcd34d; box-shadow: 0 0 0 5px #fcd34d; } }
@@ -43,11 +52,13 @@ tr.edited>.outcome{box-shadow:inset 4px 0 0 #d97706}.ref{cursor:pointer;text-dec
 
 export interface Flash { ids: string[]; at: number; act?: string; scroll?: boolean }
 
-export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, onSelect, flash, showAnswers, setShowAnswers, outcomes, onPick, onRemove, onAdd, onImage, onHeader, onTwin, onOutcome, onJump, hasEdits, onClearEdits, visible }: {
+export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, onSelect, flash, showAnswers, setShowAnswers, outcomes, marks, onPick, onRemove, onAdd, onImage, onHeader, onTwin, onOutcome, onJump, hasEdits, onClearEdits, onMark, price, visible }: {
     bank: Bank; exam: Exam; config: ExamStyleConfig; partPoints: boolean; view: View; setView: (view: View) => void; sel?: Sel; onSelect: (id: string) => void;
-    flash: Flash; showAnswers: boolean; setShowAnswers: (value: boolean) => void; outcomes: Record<string, string>;
+    flash: Flash; showAnswers: boolean; setShowAnswers: (value: boolean) => void; outcomes: Record<string, string>; marks: Marks;
     onPick: (id: string) => void; onRemove: (id: string) => void; onAdd: (type: QType) => void; onImage: (id: string, src: string, label: string) => void;
     onHeader: () => void; onTwin: () => void; onOutcome: (keys: string[], text: string) => void; onJump: (id: string) => void; hasEdits: boolean; onClearEdits: () => void;
+    /** Đổi điểm hoặc bỏ ý của một câu tự luận; `price` là điểm chung ở bảng 1. */
+    onMark: (id: string, mark: Mark, text: string, warn?: string) => void; price: number;
     /** Trên điện thoại chỉ hiện một nửa; cuộn tới câu phải chờ tới lúc nửa này hiện ra. */
     visible: boolean;
 }) {
@@ -55,13 +66,16 @@ export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, o
     const scores = Object.fromEntries(TYPES.map(({ type }) => [type, doc.units.filter(unit => unit.type === type).reduce((sum, unit) => sum + unit.points, 0)]));
     const html = useMemo(() => examBody(items, withPartPoints(config, scores, partPoints)), [items, config, partPoints, doc.totalScore]);
     const pageRef = useRef<HTMLElement | undefined>(undefined);
-    const act = useRef({ onPick, onRemove, onImage, onHeader, onSelect });
-    act.current = { onPick, onRemove, onImage, onHeader, onSelect };
+    const act = useRef({ onPick, onRemove, onImage, onHeader, onSelect, onMark });
+    act.current = { onPick, onRemove, onImage, onHeader, onSelect, onMark };
+    /** Ô điểm vừa đổi và chỗ của câu trên màn hình: đề vẽ lại xong thì đặt con trỏ về đúng ô, câu đứng nguyên chỗ cũ. */
+    const back = useRef<{ key: string; id: string; top: number } | undefined>(undefined);
+    const topOf = (id: string) => pageRef.current?.querySelector('.exam-question[data-question-id="' + CSS.escape(id) + '"]')?.getBoundingClientRect().top;
 
     // Đáp án của từng câu: nút chung mở hoặc đóng hết, các câu trong tập này ngược lại với nút chung.
     const flipped = useRef(new Set<string>());
     const paint = (block: HTMLElement, open: boolean) => {
-        const { item, note } = bank.byId.get(block.dataset.questionId!)!;
+        const { item, note } = exam.byId.get(block.dataset.questionId!)!;
         block.querySelector(':scope > .answer')?.remove();
         block.querySelectorAll('.dung').forEach(element => element.classList.remove('dung'));
         block.classList.toggle('mo', open);
@@ -74,12 +88,66 @@ export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, o
         box.innerHTML = solutionHtml(item);
         // Đáp án đã ghi ở dòng đầu nên bỏ chữ “Lời giải” và dòng đáp án lặp lại của bản in.
         if (item.type !== 'written') box.querySelectorAll<HTMLElement>('[data-question-id] div').forEach(element => { if (/^(Lời giải:|➔ Đáp án: ?[A-D]?)$/.test(element.textContent!.trim())) element.remove(); });
+        const essay = exam.essays.get(item.id);
+        if (essay) {
+            const more = document.createElement('small');
+            more.textContent = ' (bấm vào số điểm để chia lại từng bước)';
+            line.append(more);
+            const steps = essay.kept.flatMap(part => essay.parts[part].map((value, step) => ({ part, step, value })));
+            box.querySelectorAll<HTMLElement>('.exam-marking tbody .exam-marking-points').forEach((cell, row) => {
+                if (!steps[row]) return;
+                const { part, step, value } = steps[row];
+                cell.replaceChildren(picker(item.id, 'step', part, value, MARKING_STEP, 'Điểm dòng ' + (row + 1) + ' hướng dẫn chấm, ' + nameOf(item.id), step));
+            });
+        }
         box.prepend(line);
         // Ghi rõ nguồn phỏng theo và câu do AI hỗ trợ biên soạn.
         if (note) { const more = document.createElement('p'); more.className = 'ghi'; more.textContent = note; box.append(more); }
         block.append(box);
         if (item.type === 'trac_nghiem') [...block.querySelectorAll('div > b:first-child')].find(mark => !mark.closest('.answer, .tools') && mark.textContent!.trim() === text.trim() + '.')?.parentElement!.classList.add('dung');
     };
+    const nameOf = (id: string) => 'câu ' + exam.numbers.get(id) + ' phần ' + typeOf(exam.byId.get(id)!.item.type).part;
+    /** Danh sách chọn điểm, bậc 0,25. */
+    const picker = (id: string, kind: 'part' | 'step', part: number, value: number, least: number, label: string, step = 0) => {
+        const select = document.createElement('select');
+        Object.assign(select.dataset, { mark: kind, id, part: String(part), step: String(step), key: [id, kind, part, step].join('|') });
+        select.setAttribute('aria-label', label);
+        for (let score = least; score <= Math.max(MAX_ESSAY / 2, value) + 1e-6; score += MARKING_STEP) select.add(new Option(vn(score), String(score), false, Math.abs(score - value) < 1e-6));
+        return select;
+    };
+    /** Điểm từng ý của câu tự luận, ý đã bỏ, và lời nhắc khi câu chưa xuống được mức điểm đặt ở bảng 1. */
+    const essayRows = (id: string) => {
+        const essay = exam.essays.get(id);
+        if (!essay) return [];
+        const make = (tag: string, className: string, text = '') => { const element = document.createElement(tag); element.className = className; element.textContent = text; return element; };
+        const control = (className: string, text: string, key: string, part: number, label: string) => { const element = make('button', className, text) as HTMLButtonElement; element.type = 'button'; Object.assign(element.dataset, { act: key, id, part: String(part) }); element.setAttribute('aria-label', label); element.title = label; return element; };
+        const row = make('div', 'diem'), many = essay.kept.length > 1;
+        row.append(make('b', '', 'Điểm:'));
+        essay.kept.forEach((part, at) => {
+            const box = make('span', 'y'), label = make('label', '', many ? 'Ý ' + 'abcd'[at] : 'Cả câu');
+            label.append(picker(id, 'part', part, partTotal(essay, part), partLeast(essay, part), (many ? 'Điểm ý ' + 'abcd'[at] + ', ' : 'Điểm ') + nameOf(id)));
+            box.append(label);
+            if (many) box.append(control('boy', '×', 'drop', part, 'Bỏ ý ' + 'abcd'[at] + ', ' + nameOf(id)));
+            row.append(box);
+        });
+        if (many) { const all = make('span', '', 'Cả câu '); all.append(make('b', '', vn(essay.total)), ' điểm'); row.append(all); }
+        const rows = [row];
+        if (essay.short) {
+            const count = essay.kept.reduce((sum, part) => sum + essay.base[part].length, 0);
+            rows.push(make('p', 'nhac', (marksWant(essay.target) ? 'Bảng 1 đặt ' : 'Câu trước được ') + vn(essay.target) + ' điểm, nhưng câu này có ' + count + ' bước chấm, mỗi bước ít nhất 0,25 nên đang là ' + vn(essay.total) + ' điểm. '
+                + (many ? 'Bấm × ở ý muốn bỏ để xuống ' + vn(essay.target) + ' điểm.' : 'Chọn câu khác hoặc tăng điểm.')));
+        }
+        essay.drop.forEach(part => {
+            const box = make('div', 'boroi'), text = make('div', '');
+            const old = document.createElement('template');
+            old.innerHTML = questionHtml(bank.byId.get(id)!.item);
+            text.append(make('b', '', 'Đã bỏ ý: '), ...[...old.content.querySelectorAll('.exam-statements > div')[part]?.childNodes ?? []].slice(1));
+            box.append(text, control('nut', 'Lấy lại', 'restore', part, 'Lấy lại ý đã bỏ, ' + nameOf(id)));
+            rows.push(box);
+        });
+        return rows;
+    };
+    const marksWant = (target: number) => Math.abs(target - price) < 1e-6;
     const decorate = (page: HTMLElement) => {
         pageRef.current = page;
         page.querySelectorAll('.tools,.answer,.dau').forEach(element => element.remove());
@@ -91,10 +159,10 @@ export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, o
         page.prepend(head);
         for (const block of page.querySelectorAll<HTMLElement>('.exam-question')) {
             const id = block.dataset.questionId!;
-            const candidate = bank.byId.get(id);
+            const candidate = exam.byId.get(id);
             if (!candidate) continue;
             const type = candidate.item.type as QType;
-            const name = 'câu ' + exam.numbers.get(id) + ' phần ' + typeOf(type).part;
+            const name = nameOf(id);
             const tools = make('div', 'tools'), goals = make('div', 'goals'), acts = make('div', 'acts');
             const first = make('div', 'cell');
             const chip = make('button', 'o', cellName(candidate.lesson, candidate.col)) as HTMLButtonElement;
@@ -106,6 +174,7 @@ export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, o
                 row.append(make('b', '', goal.labels.length ? 'Ý ' + goal.labels.map(label => label.replace(')', '')).join(', ') + ' (' + goal.levels.map(level => LEVEL_SHORT[level]).join(', ') + '): ' : 'Yêu cầu cần đạt: '), make('i', '', goal.text));
                 goals.append(row);
             });
+            goals.append(...essayRows(id));
             for (const [key, label, hint] of [['answer', 'Đáp án', 'Xem đáp án và lời giải '], ['pick', 'Tự chọn', 'Tự chọn câu thay cho '], ['remove', 'Bỏ', 'Bỏ ']]) {
                 const control = make('button', key === 'answer' ? 'nut xem' : 'nut', label) as HTMLButtonElement;
                 control.type = 'button'; control.dataset.act = key; control.dataset.id = id;
@@ -118,6 +187,7 @@ export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, o
         }
         const click = (event: Event) => {
             const target = event.target as Element;
+            if (target.closest('select, .y label')) return;
             const control = target.closest<HTMLElement>('[data-act]');
             const block = target.closest<HTMLElement>('.exam-question');
             if (control) {
@@ -128,6 +198,12 @@ export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, o
                 } else if (control.dataset.act === 'pick') act.current.onPick(id);
                 else if (control.dataset.act === 'remove') act.current.onRemove(id);
                 else if (control.dataset.act === 'head') act.current.onHeader();
+                else if (control.dataset.act === 'drop' || control.dataset.act === 'restore') {
+                    const essay = exam.essays.get(id)!, part = Number(control.dataset.part), name = nameOf(id), at = essay.kept.indexOf(part);
+                    back.current = { key: '', id, top: topOf(id) ?? 0 };
+                    if (at < 0) act.current.onMark(id, restorePart(essay, part, marks[id]), 'Đã lấy lại một ý của ' + name + '.');
+                    else act.current.onMark(id, dropPart(essay, part, marks[id]), 'Đã bỏ ý ' + 'abcd'[at] + ' của ' + name + '.', at < essay.kept.length - 1 ? 'Đã bỏ ý ' + 'abcd'[at] + '. Đọc lại các ý sau, có thể ý sau cần kết quả của ý vừa bỏ.' : '');
+                }
                 else act.current.onSelect(id);
                 return;
             }
@@ -136,10 +212,25 @@ export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, o
             act.current.onSelect(id);
             if (image) act.current.onImage(id, image.getAttribute('src') ?? '', 'Câu ' + exam.numbers.get(id));
         };
-        page.addEventListener('click', click);
-        return () => page.removeEventListener('click', click);
+        const pick = (event: Event) => {
+            const select = event.target as HTMLSelectElement, { mark, id = '', part, step, key = '' } = select.dataset, essay = exam.essays.get(id);
+            if (!mark || !essay) return;
+            const value = Number(select.value), at = 'abcd'[essay.kept.indexOf(Number(part))];
+            back.current = { key, id, top: topOf(id) ?? 0 };
+            if (mark === 'part') act.current.onMark(id, setPart(essay, Number(part), value), 'Ý ' + at + ' của ' + nameOf(id) + ' thành ' + vn(value) + ' điểm.');
+            else act.current.onMark(id, setStep(essay, Number(part), Number(step), value), 'Đã đổi điểm một bước chấm của ' + nameOf(id) + '.');
+        };
+        page.addEventListener('click', click); page.addEventListener('change', pick);
+        return () => { page.removeEventListener('click', click); page.removeEventListener('change', pick); };
     };
-    const stamp = String(showAnswers) + JSON.stringify(outcomes);
+    const stamp = String(showAnswers) + JSON.stringify([outcomes, marks, price]);
+    useLayoutEffect(() => {
+        if (!back.current) return;
+        const { key, id, top } = back.current, page = pageRef.current;
+        back.current = undefined;
+        (page?.querySelector<HTMLElement>('[data-key="' + CSS.escape(key) + '"]') ?? page?.querySelector<HTMLElement>('select[data-id="' + CSS.escape(id) + '"]'))?.focus({ preventScroll: true });
+        window.scrollBy({ top: (topOf(id) ?? top) - top, behavior: 'instant' });
+    }, [html, stamp]);
 
     // Ô đang chọn trong ma trận thì các câu của ô sáng lên; chỉ đổi lớp CSS nên không mất chỗ đang đứng.
     useEffect(() => {
