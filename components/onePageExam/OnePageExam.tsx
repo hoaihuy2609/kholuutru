@@ -60,6 +60,16 @@ export default function OnePageExam({ candidates, onExit }: { candidates: readon
     return <Builder bank={bank} onExit={onExit} />;
 }
 
+function useMedia(query: string) {
+    const [matches, setMatches] = useState(() => matchMedia(query).matches);
+    useEffect(() => {
+        const media = matchMedia(query), change = () => setMatches(media.matches);
+        media.addEventListener('change', change);
+        return () => media.removeEventListener('change', change);
+    }, [query]);
+    return matches;
+}
+
 function Builder({ bank, onExit }: { bank: Bank; onExit: () => void }) {
     const [{ saved, lost }] = useState(() => load(bank) ?? { saved: undefined, lost: 0 });
     const [state, setState] = useState<Saved>(() => saved ?? fresh());
@@ -71,7 +81,9 @@ function Builder({ bank, onExit }: { bank: Bank; onExit: () => void }) {
     const [view, setView] = useState<View>('de');
     const [pane, setPane] = useState<Pane>(() => state.chosen.length ? 'de' : 'matran');
     const [open, setOpen] = useState<'' | 'tai' | 'dau'>('');
-    const [wide, setWide] = useState(() => matchMedia('(min-width: 900px)').matches);
+    const wide = useMedia('(min-width: 900px)'), roomy = useMedia('(min-width: 1280px)');
+    /** Chỗ trên thanh đầu trang dành cho hàng nút của đề. Màn hình hẹp không đủ chỗ thì hàng nút nằm ngay trên đề. */
+    const [bar, setBar] = useState<HTMLElement | null>(null);
     const [toast, setToast] = useState(saved?.chosen.length || lost ? { text: 'Đã mở lại đề đang làm dở.' + (lost ? ' Có ' + lost + ' câu không còn trong kho nên đã bỏ ra.' : ''), at: 1 } : undefined);
     const seen = useRef(new Set<string>());
     const clock = useRef(1);
@@ -90,7 +102,6 @@ function Builder({ bank, onExit }: { bank: Bank; onExit: () => void }) {
     useEffect(() => { const timer = setTimeout(flush, 300); return () => clearTimeout(timer); }, [state, past]);
     useEffect(() => { window.addEventListener('pagehide', flush); return () => { window.removeEventListener('pagehide', flush); flush(); }; }, []);
     useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(undefined), 6500); return () => clearTimeout(timer); }, [toast]);
-    useEffect(() => { const media = matchMedia('(min-width: 900px)'), change = () => setWide(media.matches); media.addEventListener('change', change); return () => media.removeEventListener('change', change); }, []);
 
     const shown = useMemo<ExamStyleConfig>(() => ({ ...config, headerTitle: config.headerTitle.trim() || 'SỞ GD&ĐT ……………………', schoolName: config.schoolName.trim() || 'TRƯỜNG ……………………',
         examName: config.examName.trim() || 'KIỂM TRA ĐỊNH KÌ', examCode: config.examCode.trim() || '101' }), [config]);
@@ -225,11 +236,15 @@ function Builder({ bank, onExit }: { bank: Bank; onExit: () => void }) {
     return <div className="-mx-4 -my-4 text-stone-900 md:-mx-8 md:-my-8 lg:-mx-12">
         <header className="sticky top-0 z-30 border-b border-stone-200 bg-[#F1F0EC] shadow-[0_0_0_100vmax_#F1F0EC] [clip-path:inset(0_-100vmax)]">
             <div className="flex items-center gap-2 px-4 py-2">
-                <h1 className="hidden min-w-0 items-center gap-2 font-semibold sm:flex"><span className="grid size-7 shrink-0 place-items-center rounded-md bg-[#6B7CDB] text-white"><Atom aria-hidden="true" className="size-4" /></span><span>PhysiVault</span><span className="sr-only">: soạn đề kiểm tra Vật lí 10</span>
-                    <span className="hidden whitespace-nowrap rounded bg-stone-200 px-1.5 py-0.5 text-xs font-semibold text-stone-700 md:inline">Bản dùng thử</span></h1>
-                <button type="button" className={'mr-auto inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-sm font-semibold text-stone-700 underline-offset-4 hover:underline max-sm:-ml-2 sm:ml-2'} title="Đề đang soạn ở đây vẫn được giữ" onClick={onExit}><ArrowLeft aria-hidden="true" className="size-4" />Về bản cũ</button>
-                <button type="button" className={button + ' !min-h-11 disabled:opacity-40'} disabled={!last} title={last && 'Bỏ bước vừa làm: ' + last.text} onClick={undo}><Undo2 aria-hidden="true" className="size-4" />Hoàn tác</button>
-                <button type="button" className={primary + ' sm:!px-6 sm:!text-base'} disabled={!exam.items.length} onClick={() => setOpen('tai')}><Download aria-hidden="true" className="size-5" />Tải về</button>
+                {/* Rộng bằng cột ma trận, để hàng nút của đề bắt đầu thẳng mép trái tờ đề. */}
+                <div className={'flex items-center gap-2 ' + (roomy ? 'basis-[calc(max(440px,30%)+8px)]' : 'mr-auto')}>
+                    <h1 className="hidden min-w-0 items-center gap-2 font-semibold sm:flex"><span className="grid size-7 shrink-0 place-items-center rounded-md bg-[#6B7CDB] text-white"><Atom aria-hidden="true" className="size-4" /></span><span>PhysiVault</span><span className="sr-only">: soạn đề kiểm tra Vật lí 10</span>
+                        <span className="hidden whitespace-nowrap rounded bg-stone-200 px-1.5 py-0.5 text-xs font-semibold text-stone-700 md:inline">Bản dùng thử</span></h1>
+                    <button type="button" className="inline-flex min-h-11 items-center gap-1.5 whitespace-nowrap rounded-lg px-2 text-sm font-semibold text-stone-700 underline-offset-4 hover:underline max-sm:-ml-2 sm:ml-2" title="Đề đang soạn ở đây vẫn được giữ" onClick={onExit}><ArrowLeft aria-hidden="true" className="size-4" />Về bản cũ</button>
+                </div>
+                {roomy && <div ref={setBar} className="mr-auto flex items-center gap-1.5" />}
+                <button type="button" className={button + ' !min-h-11 whitespace-nowrap disabled:opacity-40'} disabled={!last} title={last && 'Bỏ bước vừa làm: ' + last.text} onClick={undo}><Undo2 aria-hidden="true" className="size-4" />Hoàn tác</button>
+                <button type="button" className={primary + ' whitespace-nowrap sm:!px-6 sm:!text-base'} disabled={!exam.items.length} onClick={() => setOpen('tai')}><Download aria-hidden="true" className="size-5" />Tải về</button>
             </div>
             <div role="tablist" aria-label="Ma trận hoặc đề" className="flex border-t border-stone-200 bg-white min-[900px]:hidden">{paneTab('matran', 'Ma trận', LayoutGrid)}{paneTab('de', 'Đề', FileText)}</div>
         </header>
@@ -241,7 +256,7 @@ function Builder({ bank, onExit }: { bank: Bank; onExit: () => void }) {
                     onMake={make} onFrame={() => { patch({ ratio: FRAME.ratio, ratioOn: true }); setConfig({ duration: FRAME.duration }); change({ wanted: FRAME.wanted, points: FRAME.points, scale: 10, marks: {} }, 'Bảng 1 đã về khung mẫu, ma trận giữ nguyên.'); }} onEmpty={() => { change({ chosen: [] }, 'Đã xóa hết câu trong ma trận.'); setSel(undefined); }} />
             </div>
             <div className={'min-w-0 min-[900px]:block ' + (pane === 'de' ? '' : 'hidden')}>
-                <ExamPane bank={bank} exam={exam} config={shown} partPoints={extra.partPoints} view={view} setView={value => { setView(value); setImage(undefined); }} sel={sel} onSelect={selectQuestion} flash={flash}
+                <ExamPane bar={bar} bank={bank} exam={exam} config={shown} partPoints={extra.partPoints} view={view} setView={value => { setView(value); setImage(undefined); }} sel={sel} onSelect={selectQuestion} flash={flash}
                     showAnswers={showAnswers} setShowAnswers={setShowAnswers} outcomes={outcomes} onPick={id => setPicking({ mode: 'swap', id })} onRemove={remove} onAdd={(type: QType) => setPicking({ mode: 'add', type })}
                     onImage={(id, src, label) => setImage({ id, src, label })} onHeader={() => setOpen('dau')} onTwin={twin} marks={marks} onMark={setMark} onSay={say} most={mostEssay(scale)} visible={wide || pane === 'de'}
                     onOutcome={(keys, text) => change({ outcomes: { ...outcomes, ...Object.fromEntries(keys.map(key => [exam.stable(key), text])) } }, 'Đã sửa một yêu cầu cần đạt.')} onJump={goQuestion} hasEdits={exam.editedKeys.size > 0} onClearEdits={() => change({ outcomes: {} }, 'Đã trả các yêu cầu cần đạt về như cũ.')} />

@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
-import { flushSync } from 'react-dom';
+import { createPortal, flushSync } from 'react-dom';
 import { Copy, Eye, FileText, Plus, Table2 } from 'lucide-react';
 import type { ExamStyleConfig } from '../../src/services/examLatexService';
 import { matrixExportHtml } from '../../src/utils/matrixExportPrint';
@@ -54,7 +54,9 @@ tr.edited>.outcome{box-shadow:inset 4px 0 0 #d97706}.ref{cursor:pointer;text-dec
 
 export interface Flash { ids: string[]; at: number; act?: string; scroll?: boolean }
 
-export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, onSelect, flash, showAnswers, setShowAnswers, outcomes, marks, onPick, onRemove, onAdd, onImage, onHeader, onTwin, onOutcome, onJump, hasEdits, onClearEdits, onMark, onSay, most, visible }: {
+export function ExamPane({ bar, bank, exam, config, partPoints, view, setView, sel, onSelect, flash, showAnswers, setShowAnswers, outcomes, marks, onPick, onRemove, onAdd, onImage, onHeader, onTwin, onOutcome, onJump, hasEdits, onClearEdits, onMark, onSay, most, visible }: {
+    /** Chỗ trên thanh đầu trang để đặt hàng nút của đề; không có thì hàng nút nằm ngay trên đề. */
+    bar: HTMLElement | null;
     bank: Bank; exam: Exam; config: ExamStyleConfig; partPoints: boolean; view: View; setView: (view: View) => void; sel?: Sel; onSelect: (id: string) => void;
     flash: Flash; showAnswers: boolean; setShowAnswers: (value: boolean) => void; outcomes: Record<string, string>; marks: Marks;
     onPick: (id: string) => void; onRemove: (id: string) => void; onAdd: (type: QType) => void; onImage: (id: string, src: string, label: string) => void;
@@ -287,14 +289,24 @@ export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, o
         if (flash.scroll) blocks[0].scrollIntoView({ block: blocks[0].getBoundingClientRect().height > innerHeight * 0.6 ? 'start' : 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     }, [flash.at, visible, view, html]);
 
-    const tab = (key: View, label: string, Icon: typeof FileText) => <button type="button" role="tab" aria-selected={view === key} onClick={() => setView(key)}
+    // Hàng nút ở thanh đầu trang bấm được cả khi đang ở giữa đề: đổi trang thì về đầu trang, mở đáp án thì câu đang xem đứng yên.
+    const openView = (key: View) => { if (key === view) return; setView(key); if (bar) window.scrollTo({ top: 0, behavior: 'instant' }); };
+    const toggleAnswers = () => {
+        const block = [...pageRef.current?.querySelectorAll<HTMLElement>('.exam-question') ?? []].find(element => element.getBoundingClientRect().bottom > 80);
+        if (block) back.current = { key: '', id: block.dataset.questionId!, top: block.getBoundingClientRect().top };
+        flipped.current.clear();
+        setShowAnswers(!showAnswers);
+    };
+    const tab = (key: View, label: string, Icon: typeof FileText) => <button type="button" role="tab" aria-selected={view === key} onClick={() => openView(key)}
         className={'inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 text-sm font-semibold ' + (view === key ? 'bg-stone-800 text-white' : 'text-stone-700 hover:bg-stone-100')}><Icon aria-hidden="true" className="size-4" />{label}</button>;
+    const tool = button + (bar ? ' !min-h-11 whitespace-nowrap' : '');
+    const tools = <>
+        <div role="tablist" aria-label="Xem đề hoặc bản đặc tả" className={'flex w-full rounded-lg border border-stone-200 bg-white sm:w-auto ' + (bar ? 'p-[3px]' : 'p-1')}>{tab('de', 'Đề kiểm tra', FileText)}{tab('dacta', 'Bản đặc tả', Table2)}</div>
+        {view === 'de' && items.length > 0 && <><button type="button" aria-pressed={showAnswers} className={tool} onClick={toggleAnswers}><Eye aria-hidden="true" className="size-4" />{showAnswers ? 'Ẩn hết đáp án' : 'Hiện hết đáp án'}</button>
+            <button type="button" className={tool} title="Thay hết câu, ma trận giữ nguyên. Dùng làm đề dự phòng." onClick={onTwin}><Copy aria-hidden="true" className="size-4" />Đề khác, cùng ma trận</button></>}
+    </>;
     return <div className="min-w-0 space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-            <div role="tablist" aria-label="Xem đề hoặc bản đặc tả" className="flex w-full rounded-lg border border-stone-200 bg-white p-1 sm:w-auto">{tab('de', 'Đề kiểm tra', FileText)}{tab('dacta', 'Bản đặc tả', Table2)}</div>
-            {view === 'de' && items.length > 0 && <><button type="button" aria-pressed={showAnswers} className={button} onClick={() => { flipped.current.clear(); setShowAnswers(!showAnswers); }}><Eye aria-hidden="true" className="size-4" />{showAnswers ? 'Ẩn hết đáp án' : 'Hiện hết đáp án'}</button>
-                <button type="button" className={button} title="Thay hết câu, ma trận giữ nguyên. Dùng làm đề dự phòng." onClick={onTwin}><Copy aria-hidden="true" className="size-4" />Đề khác, cùng ma trận</button></>}
-        </div>
+        {bar ? createPortal(tools, bar) : <div className="flex flex-wrap items-center gap-2">{tools}</div>}
         {view === 'de' && <>
             {items.length ? <Paper css={TOOL_CSS} html={html} natural={794} least={1} decorate={decorate} stamp={stamp} label="Đề kiểm tra" />
                 : <div className={card + ' px-6 py-12 text-center'}><p className="text-lg font-bold">Đề chưa có câu nào</p><p className="mx-auto mt-1 max-w-md text-sm text-stone-700">Gõ số câu vào từng ô của ma trận, web lấy câu đúng bài và đúng mức của ô đó. Muốn tự chọn từng câu thì dùng các nút dưới đây.</p></div>}
