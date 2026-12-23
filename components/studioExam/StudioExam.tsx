@@ -810,7 +810,7 @@ const STUDIO_CSS = `
         :where(.studio) .matrix [data-lesson] label { min-height: 43px; padding-block: 4px; }
         :where(.studio) .matrix thead tr:first-child th:nth-child(3) { padding-inline: 6px; }
         :where(.studio) .focusBox {
-            height: 48px;
+            min-height: 48px;
             display: flex;
             gap: 8px;
             padding: 7px 8px 7px 10px;
@@ -852,18 +852,27 @@ const STUDIO_CSS = `
     :where(.studio) .links {
         display: flex;
         align-items: center;
+        flex-wrap: wrap;
         gap: 6px;
         min-width: 0;
-        overflow-x: auto;
-        scrollbar-width: thin;
-        scrollbar-color: #bab8eb transparent;
+    }
+    /* Ô nhiều câu thì chữ "Câu" ghi một lần ở đầu, nút chỉ còn số; vẫn không đủ chỗ thì xuống dòng. */
+    .studio .links[data-many=true] { gap: 5px; }
+    .studio .links[data-many=true]::before { content: 'Câu'; }
+    .studio .links[data-many=true] button { min-width: 29px; padding-inline: 3px; justify-content: center; }
+    .studio .links[data-many=true] button span { display: none; }
+    @media (max-width: 1499px) {
+        .studio .links:has(button:nth-child(3)) { gap: 5px; }
+        .studio .links:has(button:nth-child(3))::before { content: 'Câu'; }
+        .studio .links:has(button:nth-child(3)) button { min-width: 29px; padding-inline: 3px; justify-content: center; }
+        .studio .links:has(button:nth-child(3)) button span { display: none; }
     }
     :where(.studio) .jump button { white-space: nowrap; }
     :where(.studio) .jump button.addPick { white-space: nowrap; flex-shrink: 0; }
     @media (min-width: 900px) {
         :where(.studio) .jump { line-height: 1.32; }
         :where(.studio) .links button { height: 32px; }
-        :where(.studio) .links button:focus-visible { outline-offset: -3px !important; }
+        :where(.studio) .jump:has(.links button:nth-child(3)) .links button { padding-inline: 6px; }
         :where(.studio) .jump:has(.links button:nth-child(4)) .links button { padding-inline: 6px; }
         :where(.studio) .jump:has(.links button:nth-child(4)) .addPick { font-size: 0; gap: 0; padding: 7px; border: 1px solid #d2d3fa; }
         :where(.studio) .jump:has(.links button:nth-child(4)) .addPick:hover { background: white; }
@@ -893,7 +902,7 @@ const STUDIO_CSS = `
             min-height: 44px !important;
         }
         :where(.studio) .matrix .secTitle { gap: 4px 8px; }
-        :where(.studio) .focusBox { display: grid; grid-template-rows: 46px 44px; gap: 6px; grid-template-columns: minmax(0,1fr); }
+        :where(.studio) .focusBox { display: grid; grid-template-rows: 46px minmax(44px,auto); gap: 6px; grid-template-columns: minmax(0,1fr); }
         :where(.studio) .focusHead { gap: 4px; }
         :where(.studio) .focusHead strong { line-height: 1.25; min-width: 0; text-wrap: balance; }
         :where(.studio) .counter button,
@@ -904,9 +913,6 @@ const STUDIO_CSS = `
             align-items: center;
         }
         :where(.studio) .clearCell { flex-shrink: 0; }
-        :where(.studio) .links { scrollbar-width: none; }
-        :where(.studio) .links::-webkit-scrollbar { display: none; }
-        :where(.studio) .links button:focus-visible { outline-offset: -3px !important; }
         :where(.studio) .studioImageBar input[type=range] { top: -10px; }
     }
     @media (max-width: 560px) {

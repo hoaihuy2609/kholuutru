@@ -125,14 +125,6 @@ export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelec
     const [showMatrix,show]=useState(true);
     useEffect(()=>{if(sel?.id)show(true)},[sel?.id]);
     const [openExtras,extras]=useState(false);
-    const navRef=useRef<HTMLDivElement>(null);
-    useEffect(()=>{
-      const el=navRef.current;
-      const picked=el?.querySelector('button[aria-pressed="true"]');
-      if(!el||!picked)return;
-      const a=el.getBoundingClientRect(),b=picked.getBoundingClientRect();
-      if(b.left<a.left||b.right>a.right) el.scrollLeft+=b.left-a.left-(a.width-b.width)/2;
-    },[sel?.id,showMatrix]);
     return <div className="board">
         <Structure plan={plan} mixed={mixed} scale={scale} auto={auto} setAuto={setAuto} onPlan={onPlan} />
         <section className="matrix" aria-labelledby="mt-ten">
@@ -164,9 +156,10 @@ export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelec
               </div>
               <div className="jump">
                 {sel ? <>
-                  {inCell.length ? <div className="links" ref={navRef}>
+                  {inCell.length ? <div className="links" data-many={inCell.length > 4}>
                     {inCell.map(item => <button type="button" aria-pressed={sel.id === item.id} key={item.id}
-                      title={item.qText} onClick={() => onQuestion(item.id)}>Câu {exam.numbers.get(item.id)}</button>)}
+                      aria-label={'Câu ' + exam.numbers.get(item.id)}
+                      title={item.qText} onClick={() => onQuestion(item.id)}><span>Câu&nbsp;</span>{exam.numbers.get(item.id)}</button>)}
                   </div> : <span>Ô này chưa có câu.</span>}
                   <button type="button" className="addPick" title="Tự chọn câu để thêm vào ô này" onClick={() => onAdd(sel)}>
                     <Plus size={15} />Tự chọn câu
