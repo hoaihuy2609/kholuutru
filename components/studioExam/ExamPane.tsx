@@ -63,7 +63,7 @@ export function ExamPane({ bar, selectedImage, bank, exam, config, partPoints, v
     bank: Bank; exam: Exam; config: ExamStyleConfig; partPoints: boolean; view: View; setView: (view: View) => void; sel?: Sel; onSelect: (id: string) => void;
     flash: Flash; showAnswers: boolean; setShowAnswers: (value: boolean) => void; outcomes: Record<string, string>; marks: Marks;
     onPick: (id: string) => void; onRemove: (id: string) => void; onAdd: (type: QType) => void; onImage: (id: string, src: string, label: string, original: number) => void;
-    onHeader: () => void; onTwin: () => void; onOutcome: (keys: string[], text: string) => void; onJump: (id: string, row?: Element) => void; hasEdits: boolean; onClearEdits: () => void;
+    onHeader: () => void; onTwin: () => void; onOutcome: (keys: string[], text: string) => void; onJump: (id: string) => void; hasEdits: boolean; onClearEdits: () => void;
     /** Đổi điểm hoặc bỏ ý của một câu tự luận; `most` là điểm cao nhất của một câu. */
     onMark: (id: string, mark: Mark, text: string, warn?: string) => void; onSay: (text: string) => void; most: number;
     /** Trên điện thoại chỉ hiện một nửa; cuộn tới câu phải chờ tới lúc nửa này hiện ra. */
@@ -289,8 +289,10 @@ export function ExamPane({ bar, selectedImage, bank, exam, config, partPoints, v
             block.classList.toggle('chon', !!sel?.id && block.dataset.questionId === sel.id);
         });
     }, [sel, html, stamp, view]);
-    const done = useRef(0);
+    const done = useRef(0), was = useRef(view);
     useEffect(() => {
+        const turned = was.current !== view;
+        was.current = view;
         if (!visible || view !== 'de' || !flash.at || flash.at === done.current) return;
         done.current = flash.at;
         const blocks = [...pageRef.current?.querySelectorAll<HTMLElement>('.exam-question') ?? []].filter(block => flash.ids.includes(block.dataset.questionId!));
@@ -299,6 +301,7 @@ export function ExamPane({ bar, selectedImage, bank, exam, config, partPoints, v
         const frame = area();
         // Đề nằm cạnh bản đặc tả: chỉ cuộn khung của đề, đưa câu lên đầu khung; bản đặc tả đứng yên.
         if (flash.scroll && frame instanceof HTMLElement) frame.scrollBy({ top: blocks[0].getBoundingClientRect().top - frame.getBoundingClientRect().top - 64, behavior: 'instant' });
+        else if (flash.scroll && turned) blocks[0].scrollIntoView({ block: 'start', behavior: 'instant' });
         else if (flash.scroll) blocks[0].scrollIntoView({ block: blocks[0].getBoundingClientRect().height > innerHeight * 0.6 ? 'start' : 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     }, [flash.at, visible, view, html]);
 
@@ -342,11 +345,11 @@ export function ExamPane({ bar, selectedImage, bank, exam, config, partPoints, v
     </div>;
 }
 
-function SpecPaper({ exam, active, onOutcome, onJump }: { exam: Exam; /** Câu đang xem ở tờ đề bên cạnh: mã của câu sáng lên trong bảng. */ active?: string; onOutcome: (keys: string[], text: string) => void; onJump: (id: string, row?: Element) => void }) {
+function SpecPaper({ exam, active, onOutcome, onJump }: { exam: Exam; /** Câu đang xem ở tờ đề bên cạnh: mã của câu sáng lên trong bảng. */ active?: string; onOutcome: (keys: string[], text: string) => void; onJump: (id: string) => void }) {
     const parts = useMemo(() => specParts(matrixExportHtml(exam.doc, false, { editable: true, edited: exam.editedKeys })), [exam]);
     const act = useRef({ onOutcome, onJump });
     act.current = { onOutcome, onJump };
-    const before = useRef(new WeakMap<Element, string>()).current;
+    const before = useRef(new WeakMap<Element, string>()).current, shown = useRef(false);
     const pageRef = useRef<HTMLElement | undefined>(undefined);
     const decorate = (page: HTMLElement) => {
         pageRef.current = page;
@@ -362,14 +365,17 @@ function SpecPaper({ exam, active, onOutcome, onJump }: { exam: Exam; /** Câu �
             else cell.innerHTML = html;
         };
         const key = (event: KeyboardEvent) => { const cell = cellOfEvent(event); if (!cell) return; if (event.key === 'Enter') { event.preventDefault(); cell.blur(); } if (event.key === 'Escape') { cell.textContent = cell.dataset.raw ?? ''; cell.blur(); } };
-        const click = (event: Event) => { const ref = (event.target as Element).closest<HTMLElement>('.ref'); if (ref?.dataset.question) act.current.onJump(ref.dataset.question, ref); };
+        const click = (event: Event) => { const ref = (event.target as Element).closest<HTMLElement>('.ref'); if (ref?.dataset.question) act.current.onJump(ref.dataset.question); };
         page.addEventListener('focusin', enter); page.addEventListener('focusout', leave); page.addEventListener('keydown', key); page.addEventListener('click', click);
         return () => { page.removeEventListener('focusin', enter); page.removeEventListener('focusout', leave); page.removeEventListener('keydown', key); page.removeEventListener('click', click); };
     };
     useEffect(() => {
         const refs = [...pageRef.current?.querySelectorAll<HTMLElement>('.ref') ?? []], mine = refs.filter(ref => !!active && ref.dataset.question === active);
         refs.forEach(ref => ref.classList.toggle('dang', mine.includes(ref)));
-        if (!mine.length) return;
+        const first = !shown.current;
+        shown.current = true;
+        // Mới mở bản đặc tả thì đứng ở đầu trang, chỉ làm sáng mã.
+        if (first || !mine.length) return;
         // Bấm câu ở tờ đề mà mã của câu đang khuất thì cuộn bảng tới; đang thấy thì bảng đứng yên.
         const small = matchMedia('(max-width: 899px)').matches, top = small ? 150 : 135, bottom = small ? innerHeight * 0.42 : innerHeight - 20;
         const spots = mine.map(ref => ref.getBoundingClientRect());
