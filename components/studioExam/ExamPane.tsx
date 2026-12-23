@@ -301,7 +301,8 @@ export function ExamPane({ bar, selectedImage, bank, exam, config, partPoints, v
         const frame = area();
         // Đề nằm cạnh bản đặc tả: chỉ cuộn khung của đề, đưa câu lên đầu khung; bản đặc tả đứng yên.
         if (flash.scroll && frame instanceof HTMLElement) frame.scrollBy({ top: blocks[0].getBoundingClientRect().top - frame.getBoundingClientRect().top - 64, behavior: 'instant' });
-        else if (flash.scroll && turned) blocks[0].scrollIntoView({ block: 'start', behavior: 'instant' });
+        // Từ bản đặc tả về: đặt câu ngay dưới hàng nút, không theo lề đã phóng to của tờ đề.
+        else if (flash.scroll && turned) window.scrollBy({ top: blocks[0].getBoundingClientRect().top - 132, behavior: 'instant' });
         else if (flash.scroll) blocks[0].scrollIntoView({ block: blocks[0].getBoundingClientRect().height > innerHeight * 0.6 ? 'start' : 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     }, [flash.at, visible, view, html]);
 
@@ -377,9 +378,10 @@ function SpecPaper({ exam, active, onOutcome, onJump }: { exam: Exam; /** Câu �
         // Mới mở bản đặc tả thì đứng ở đầu trang, chỉ làm sáng mã.
         if (first || !mine.length) return;
         // Bấm câu ở tờ đề mà mã của câu đang khuất thì cuộn bảng tới; đang thấy thì bảng đứng yên.
-        const small = matchMedia('(max-width: 899px)').matches, top = small ? 150 : 135, bottom = small ? innerHeight * 0.42 : innerHeight - 20;
+        const small = matchMedia('(max-width: 899px)').matches, top = small ? 150 : 135, bottom = small ? innerHeight * 0.42 : innerHeight;
         const spots = mine.map(ref => ref.getBoundingClientRect());
-        if (spots.some(spot => spot.top >= top && spot.bottom <= bottom)) return;
+        // Máy tính: mã ló ra một phần cũng là đang thấy, để bấm mã ở sát mép thì bảng không chạy.
+        if (spots.some(spot => small ? spot.top >= top && spot.bottom <= bottom : spot.bottom > top && spot.top < bottom)) return;
         ((!small && (pageRef.current!.getRootNode() as ShadowRoot).host.closest('.desk')) || window).scrollBy({ top: (spots[0].top + spots[0].bottom) / 2 - (top + bottom) / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     }, [active, parts.body]);
     return <Paper css={parts.css + MARGIN_CSS + '.page{box-sizing:border-box!important}'} html={parts.body} natural={1130} decorate={decorate} label="Ma trận và bản đặc tả" />;
