@@ -17,18 +17,18 @@ const TOOL_CSS = EXAM_CSS + `
 .exam-question img { cursor: pointer; } .exam-question img:hover { outline: 2px dashed #b45309; outline-offset: 2px; }
 .exam-question:hover { border-color: #a8a29e; }
 .sang { background: #fffbeb !important; border-color: #d97706 !important; } .sang .tools { background: #fde68a; } .chon { box-shadow: 0 0 0 3px #d97706; }
-.tools { display: grid; gap: 6px 12px; grid-template: 'cell' 'goals' 'acts' / minmax(0,1fr); align-items: center; clear: both; margin: 10px -12px 0; padding: 8px 12px; border-radius: 0 0 9px 9px; background: #f0efec; font: 400 13px/1.4 Inter, system-ui, sans-serif; color: #44403c; text-align: left; }
-.cell { grid-area: cell; } .goals { grid-area: goals; } .acts { grid-area: acts; } .goals p { margin: 0 0 2px; text-indent: 0; text-align: justify; } .goals b { color: #1c1917; font-weight: 600; } .goals i { font-style: normal; color: #57534e; }
-.cell .o { font: 600 13px/1.4 Inter, system-ui, sans-serif; color: #1c1917; background: none; border: 0; padding: 0; margin-right: 6px; cursor: pointer; text-decoration: underline; text-decoration-color: #a8a29e; text-underline-offset: 3px; }
+.tools { display: grid; gap: 6px 12px; grid-template: 'cell' 'goals' 'acts' / minmax(0,1fr); align-items: center; clear: both; margin: 10px -12px 0; padding: 8px 12px; border-radius: 0 0 9px 9px; background: #f0efec; font: inherit; font-size: 15px; line-height: 1.4; color: #44403c; text-align: left; }
+.cell { grid-area: cell; } .goals { grid-area: goals; } .acts { grid-area: acts; } .goals p { margin: 0 0 2px; text-indent: 0; text-align: justify; } .goals b { color: #1c1917; font-weight: 600; } .goals i { font-style: normal; color: #292524; }
+.cell .o { font: inherit; font-weight: 700; color: #1c1917; background: none; border: 0; padding: 0; margin-right: 6px; cursor: pointer; text-decoration: underline; text-decoration-color: #a8a29e; text-underline-offset: 3px; }
 .cell .o::before { content: ''; display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: var(--c); }
 .acts { display: flex; flex-wrap: wrap; gap: 6px; }
-.tools .nut { font: 600 13px/1 Inter, system-ui, sans-serif; color: #292524; background: #fff; border: 1px solid #d6d3d1; border-radius: 7px; min-height: 36px; padding: 0 10px; cursor: pointer; white-space: nowrap; }
+.tools .nut { font: inherit; font-weight: 700; line-height: 1.2; color: #292524; background: #fff; border: 1px solid #d6d3d1; border-radius: 7px; min-height: 36px; padding: 0 10px; cursor: pointer; white-space: nowrap; }
 .tools .nut:hover { background: #f5f5f4; } button:focus-visible { outline: 2px solid #b45309; outline-offset: 2px; }
 
-.dau { display: block; margin: 0 0 6px auto; font: 600 13px/1 Inter, system-ui, sans-serif; color: #92400e; background: #fffbeb; border: 1px solid #d97706; border-radius: 7px; min-height: 36px; padding: 0 12px; cursor: pointer; }
+.dau { display: block; margin: 0 0 6px auto; font: inherit; font-size: 15px; font-weight: 700; line-height: 1.2; color: #92400e; background: #fffbeb; border: 1px solid #d97706; border-radius: 7px; min-height: 36px; padding: 0 12px; cursor: pointer; }
 .answer { clear: both; margin: 0 -12px; padding: 10px 12px 12px; border-top: 1px solid #a7f3d0; border-radius: 0 0 9px 9px; background: #ecfdf5; cursor: auto; overflow-x: auto; }
-.mo .tools { border-radius: 0; } .answer .da { margin: 0 0 6px; text-indent: 0; text-align: left; font: 700 14px/1.4 Inter, system-ui, sans-serif; color: #065f46; }
-.answer [data-question-id] { margin: 0 !important; } .answer [data-question-id] > div { padding-left: 0 !important; } .answer img { max-width: 100%; } .answer table { table-layout: auto !important; } .answer tr > :last-child { white-space: nowrap; } .answer .ghi { margin: 6px 0 0; text-indent: 0; font: 400 13px/1.4 Inter, system-ui, sans-serif; color: #44403c; }
+.mo .tools { border-radius: 0; } .answer .da { margin: 0 0 6px; text-indent: 0; text-align: left; font: inherit; font-weight: 700; line-height: 1.4; color: #065f46; }
+.answer [data-question-id] { margin: 0 !important; } .answer [data-question-id] > div { padding-left: 0 !important; } .answer img { max-width: 100%; } .answer table { table-layout: auto !important; } .answer tr > :last-child { white-space: nowrap; } .answer .ghi { margin: 6px 0 0; text-indent: 0; font: inherit; font-size: 15px; line-height: 1.4; color: #292524; }
 .mo .dung { background: #d1fae5; box-shadow: 0 0 0 3px #d1fae5; border-radius: 3px; color: #065f46; font-weight: 700; }
 .tools .xem { color: #065f46; border-color: #6ee7b7; } .tools .xem:hover { background: #ecfdf5; } .tools .xem[aria-expanded=true] { color: #fff; background: #047857; border-color: #047857; }
 .moi { animation: moi 2.2s ease-out; } @keyframes moi { 0%, 35% { background: #fcd34d; box-shadow: 0 0 0 5px #fcd34d; } }
@@ -86,6 +86,8 @@ export function ExamPane({ bank, exam, config, partPoints, view, setView, sel, o
         const make = (tag: string, className: string, text = '') => { const element = document.createElement(tag); element.className = className; element.textContent = text; return element; };
         const head = make('button', 'dau', 'Sửa đầu đề') as HTMLButtonElement;
         head.type = 'button'; head.dataset.act = 'head'; head.title = 'Tên trường, tên bài kiểm tra, thời gian, mã đề';
+        // Chữ và nút trong đề dùng đúng phông của đề; nút này nằm ngoài khung chữ của đề nên phải lấy phông sang.
+        head.style.fontFamily = page.querySelector<HTMLElement>('main')?.style.fontFamily ?? '';
         page.prepend(head);
         for (const block of page.querySelectorAll<HTMLElement>('.exam-question')) {
             const id = block.dataset.questionId!;
