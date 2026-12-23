@@ -491,6 +491,11 @@ function renderStudyImageParts(parts: (string | StudyImage)[], alt: string) {
   }).join('');
 }
 
+/** Hình chính của câu (kho lưu riêng, ngoài danh sách questionImages). */
+const primaryImage = (q: SelectedQuestionItem): StudyImage => ({
+  svg: q.imageSvg, url: q.imageUrl, file_id: q.imageTelegramFileId, width: q.imageWidth, layout: q.imageLayout ?? 'auto',
+});
+
 function renderStudySolutionText(text: string, images: StudyImage[] = []) {
   const { body, sideImages } = layoutStudySolutionImages(text, images);
   const alt = 'Hình minh họa lời giải';
@@ -562,9 +567,7 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
   const renderQuestionHeaderPdf = (q: SelectedQuestionItem, qNum: number) => {
     // Câu tự luận ghi điểm ngay sau số câu.
     const label = `<b>${escapeHtml(config.questionPrefix || 'Câu')} ${qNum}${q.type === 'written' ? ` (${pointText(writtenPoints(q))} điểm)` : ''}:</b>`;
-    const { primary, extra } = studyQuestionIllustrations<StudyImage>(q.qText || '', {
-      svg: q.imageSvg, url: q.imageUrl, file_id: q.imageTelegramFileId, width: q.imageWidth, layout: q.imageLayout ?? 'auto',
-    }, q.questionImages);
+    const { primary, extra } = studyQuestionIllustrations<StudyImage>(q.qText || '', primaryImage(q), q.questionImages);
     const inlineImage = /\[image\]/i.test(q.qText || '');
     const sideLayout = primary.layout !== 'bottom';
     const tableHtml = renderQuestionTableHtml(q.questionTable);
@@ -770,7 +773,7 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
       }
       bodyHtml += `
         <div data-question-id="${escapeHtml(q.id)}" style="margin-bottom: 18px; page-break-inside: avoid;">
-          <div class="exam-question-text" style="margin-bottom: 6px;"><b>${escapeHtml(config.questionPrefix || 'Câu')} ${qNum}:</b> ${renderStudyImageText(q.qText || '', q.questionImages, 'Hình minh họa đề bài')}</div>
+          <div class="exam-question-text" style="margin-bottom: 6px;"><b>${escapeHtml(config.questionPrefix || 'Câu')} ${qNum}:</b> ${renderStudyImageText(q.qText || '', [primaryImage(q), ...(q.questionImages ?? [])], 'Hình minh họa đề bài')}</div>
           ${renderQuestionTableHtml(q.questionTable)}
           <div style="text-align: center; color: #0000ff; font-weight: bold; margin: 6px 0 8px 0;">Lời giải:</div>
           <div style="padding-left: 12px; font-size: 11pt; text-align: justify; text-justify: inter-word;">
