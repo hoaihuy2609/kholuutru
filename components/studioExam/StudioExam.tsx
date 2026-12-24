@@ -35,7 +35,7 @@ function load(bank: Bank): { saved: Saved; lost: number } | undefined {
         return { lost: value.chosen.length - chosen.length, saved: { ...start, ...value, chosen, marks: value.marks && typeof value.marks === 'object' ? value.marks : {}, config: { ...start.config, ...value.config }, extra: { ...start.extra, ...value.extra }, mix: { ...start.mix, ...value.mix } } };
     } catch { return undefined; }
 }
-type Past = Pick<Saved, 'chosen' | 'wanted' | 'points' | 'outcomes' | 'marks' | 'lessons' | 'scale'>;
+type Past = Pick<Saved, 'chosen' | 'wanted' | 'points' | 'outcomes' | 'marks' | 'lessons' | 'scale'> & { /** Chỉ có ở bước đã đổi công tắc tự cân, để lùi lại thì công tắc về như trước. */ auto?: boolean };
 /** Một bước đã làm: trạng thái trước đó và câu mô tả. */
 type Step = Past & { text: string };
 
@@ -136,7 +136,7 @@ function Builder({ bank }: { bank: Bank }) {
     const light = (ids: string[], act?: string, scroll = false) => setFlash({ ids, at: ++clock.current, act, scroll });
     /** Mọi thay đổi có thể hoàn tác. Đổi câu trong đề thì điểm riêng của câu tự luận đi theo câu thay nó. */
     const change = (value: Partial<Past>, text: string) => {
-        setPast(previous => [...previous.slice(-39), { chosen, wanted, points, outcomes, marks, lessons, scale, text }]); setToast(undefined);
+        setPast(previous => [...previous.slice(-39), { chosen, wanted, points, outcomes, marks, lessons, scale, ...(value.auto === undefined ? {} : { auto }), text }]); setToast(undefined);
         if (!value.chosen) { patch(value); return; }
         const kept = carryMarks(marks, chosen, value.chosen, exam.essays), now: Plan = { wanted, points, own: readEssays(bank, value.chosen, points, kept).own };
         // Câu mang điểm riêng rời khỏi đề thì tổng điểm Tự luận đổi: đang tự cân thì bù lại luôn.
@@ -306,7 +306,9 @@ function Builder({ bank }: { bank: Bank }) {
                 <MatrixPane bank={bank} exam={exam} chosen={chosen} lessons={lessons} onLesson={setLesson} sel={activeSel} onSelect={selectCell} wanted={wanted} auto={auto} setAuto={value => { patch({ auto: value }); if (value) { const next = balancePlan(plan, undefined, scale, mixed); if (next.wanted !== wanted) setPlan(next); } }} onPlan={setPlan} onCell={setCell} onQuestion={goQuestion}
                     onAdd={cell => setPicking({ mode: 'add', type: colOf(cell.col).type, lesson: cell.lesson, col: cell.col })} points={points} scale={scale}
                     ratioOn={ratioOn} setRatioOn={value => patch({ ratioOn: value })} ratio={ratio} setRatio={value => patch({ ratio: value })}
-                    onMake={make} onFrame={() => { patch({ ratio: FRAME.ratio, ratioOn: true }); setConfig({ duration: FRAME.duration }); change({ wanted: FRAME.wanted, points: FRAME.points, scale: 10, marks: {} }, 'Bảng điểm đã về khung mẫu, ma trận giữ nguyên.'); }} onEmpty={() => { change({ chosen: [] }, 'Đã xóa hết câu trong ma trận.'); setSel(undefined); }} />
+                    onMake={make} onFrame={() => { patch({ ratio: FRAME.ratio, ratioOn: true }); setConfig({ duration: FRAME.duration }); change({ wanted: FRAME.wanted, points: FRAME.points, scale: 10, marks: {} }, 'Bảng điểm đã về khung mẫu, ma trận giữ nguyên.'); }} onEmpty={() => { change({ chosen: [] }, 'Đã xóa hết câu trong ma trận.'); setSel(undefined); }}
+                    // Đang tự cân thì gõ số đầu tiên là web bù ngay các dạng khác, nên tắt để giáo viên gõ lại từng dạng.
+                    onZero={() => change({ wanted: { trac_nghiem: 0, dung_sai: 0, tu_luan: 0, written: 0 }, marks: followPrice(marks), auto: false }, 'Đã đưa số câu về 0.')} />
             </div>
             <div ref={desk} className={'desk '+ (pane==='de'?'':'hideSmall')}>
                 <ExamPane {...sheet} bar={bar} view={view} visible={wide || pane === 'de'} beside={beside} />
@@ -396,7 +398,8 @@ const STUDIO_CSS = `
     :where(.studio) .distribution li,
     :where(.studio) .locked,
     :where(.studio) .tune,
-    :where(.studio) .clearCell {
+    :where(.studio) .clearCell,
+    :where(.studio) .wipe {
         display: flex;
         align-items: center;
     }
@@ -677,6 +680,10 @@ const STUDIO_CSS = `
     :where(.studio) .jump>.addPick { background: transparent; gap: 4px; border: none; color: var(--dark); }
     :where(.studio) .jump>.addPick:hover { text-decoration: underline; }
     :where(.studio) .clearCell:disabled { visibility: hidden; }
+    :where(.studio) .wipe { justify-content: center; flex-shrink: 0; width: 29px; height: 29px; border: 1px solid var(--line); border-radius: 7px; color: var(--sub); }
+    :where(.studio) .wipe:enabled:hover { background: #ffedeb; border-color: #f3c6c1; color: #ad3231; }
+    :where(.studio) .wipe:disabled { opacity: .4; }
+    :where(.studio) .structure .autoExplain { margin-left: auto; }
     :where(.studio) .desk { min-width: 0; padding: 0 var(--gap) 40px; }
     :where(.studio) .paperArea { max-width: 1210px; margin: auto; }
     :where(.studio) .context {
@@ -886,6 +893,7 @@ const STUDIO_CSS = `
     :where(.studio) .matrix .secTitle h2 { flex-shrink: 0; }
     :where(.studio) .matrix .status { flex-shrink: 0; }
     @media (max-width: 899px) {
+        :where(.studio) .wipe { width: 40px; }
         :where(.studio) button,
         :where(.studio) input:not([type=checkbox],[type=radio]),
         :where(.studio) select,

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, ChevronDown, CircleCheck, ListChecks, LockKeyhole, Minus, PenLine, Plus, RotateCcw, Shuffle, SlidersHorizontal, TextCursorInput, Wand2, X } from 'lucide-react';
+import { AlertCircle, ChevronDown, CircleCheck, ListChecks, LockKeyhole, Minus, PenLine, Plus, Shuffle, SlidersHorizontal, TextCursorInput, Trash2, Wand2, X } from 'lucide-react';
 import { cellName, COLS, editPlan, essayPrice, FIXED_POINTS, LESSONS, LEVEL_NAMES, MAX_COUNT, partScore, planTotal, pointOf, priceOf, TYPES, typeOf, type Bank, type Exam, type Plan, type PlanField, type Points, type QType, type Ratio, type Sel, type Wanted } from '../../src/utils/onePageExam';
 import { button, field, Modal, primary, Stepper, Toggle, vn } from '../onePageExam/controls';
 
@@ -27,8 +27,18 @@ function Cell({ label, value, on, onSelect, onCount }: { label: string; value: n
         onKeyDown={event => { if (event.key === 'Enter') commit(); if (event.key === 'ArrowUp' || event.key === 'ArrowDown') { event.preventDefault(); setDraft(undefined); onCount(Math.min(MAX_COUNT, Math.max(0, value + (event.key === 'ArrowUp' ? 1 : -1)))); } }} />;
 }
 
+/** Nút thùng rác ở đầu mỗi bảng. Hỏi lại một câu rồi mới xóa, vì trên điện thoại không có đường lùi. */
+function Wipe({ label, ask, note, yes, disabled, onWipe }: { label: string; ask: string; note: string; yes: string; disabled: boolean; onWipe: () => void }) {
+    const [asking, setAsking] = useState(false);
+    return <>
+        <button type="button" className="wipe" aria-label={label} title={label} disabled={disabled} onClick={() => setAsking(true)}><Trash2 aria-hidden="true" size={16} /></button>
+        {asking && <Modal title={ask} onClose={() => setAsking(false)} footer={<><button type="button" className={button} onClick={() => setAsking(false)}>Không</button><button type="button" className={primary} onClick={() => { setAsking(false); onWipe(); }}>{yes}</button></>}>
+            <p className="text-sm text-stone-700">{note}</p></Modal>}
+    </>;
+}
+
 /** Bảng đầu tiên: giáo viên định điểm từng phần và số câu. Bật tự cân thì Trắc nghiệm và Trả lời ngắn tự bù cho đủ thang điểm. */
-function Structure({ plan, mixed, scale, auto, setAuto, onPlan }: { plan: Plan; mixed: number; scale: number; auto: boolean; setAuto: (value: boolean) => void; onPlan: (plan: Plan, edited?: QType) => void }) {
+function Structure({ plan, mixed, scale, auto, setAuto, onPlan, onZero }: { plan: Plan; mixed: number; scale: number; auto: boolean; setAuto: (value: boolean) => void; onPlan: (plan: Plan, edited?: QType) => void; onZero: () => void }) {
     const [draft, setDraft] = useState<{ key: string; text: string }>();
     const [ask, setAsk] = useState<{ why: string; type: QType; options: Plan[] }>();
     useEffect(() => setAsk(undefined), [plan.wanted, plan.points, plan.own, auto, scale]);
@@ -76,6 +86,7 @@ function Structure({ plan, mixed, scale, auto, setAuto, onPlan }: { plan: Plan; 
       <div className="secTitle">
         <h2 id="mt-cau"><button type="button" onClick={()=>expand(!expanded)} aria-expanded={expanded}>Số câu và điểm<ChevronDown size={17}/></button></h2>
         <div className="autoExplain" title={auto?"Nhập điểm từng phần để tính số câu. Trắc nghiệm và Trả lời ngắn tự bù cho đủ điểm.":"Nhập cả số câu và điểm để xem phần thiếu hoặc dư."}><Toggle checked={auto} onChange={setAuto} label={'Tự cân đủ ' + vn(scale) + ' điểm'}/></div>
+        <Wipe label="Đưa số câu về 0" ask="Đưa số câu về 0?" note="Câu trong ma trận vẫn giữ nguyên." yes="Đưa về 0" disabled={!questions} onWipe={onZero} />
       </div>
       {expanded && <table className="points">
        <colgroup><col style={{width:'37%'}}/><col style={{width:'18%'}}/><col style={{width:'22%'}}/><col style={{width:'23%'}}/></colgroup>
@@ -97,12 +108,12 @@ function Structure({ plan, mixed, scale, auto, setAuto, onPlan }: { plan: Plan; 
     </section>;
 }
 
-export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelect, wanted, auto, setAuto, onPlan, onCell, onQuestion, onAdd, points, scale, ratioOn, setRatioOn, ratio, setRatio, onMake, onFrame, onEmpty }: {
+export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelect, wanted, auto, setAuto, onPlan, onCell, onQuestion, onAdd, points, scale, ratioOn, setRatioOn, ratio, setRatio, onMake, onFrame, onEmpty, onZero }: {
     bank: Bank; exam: Exam; chosen: readonly string[]; lessons: readonly number[]; onLesson: (lesson: number, on: boolean) => void;
     sel?: Sel; onSelect: (sel?: Sel) => void; wanted: Wanted; auto: boolean; setAuto: (value: boolean) => void; onPlan: (plan: Plan, edited?: QType) => void; onCell: (lesson: number, col: string, count: number) => void; onQuestion: (id: string) => void; onAdd: (sel: Sel) => void;
     points: Points; scale: number;
     ratioOn: boolean; setRatioOn: (value: boolean) => void; ratio: Ratio; setRatio: (value: Ratio) => void;
-    onMake: () => void; onFrame: () => void; onEmpty: () => void;
+    onMake: () => void; onFrame: () => void; /** Xóa hết câu trong ma trận. */ onEmpty: () => void; /** Đưa số câu cả bốn dạng về 0. */ onZero: () => void;
 }) {
     const { doc, counts } = exam;
     const total = doc.totalScore;
@@ -126,7 +137,7 @@ export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelec
     useEffect(()=>{if(sel?.id)show(true)},[sel?.id]);
     const [openExtras,extras]=useState(false);
     return <div className="board">
-        <Structure plan={plan} mixed={mixed} scale={scale} auto={auto} setAuto={setAuto} onPlan={onPlan} />
+        <Structure plan={plan} mixed={mixed} scale={scale} auto={auto} setAuto={setAuto} onPlan={onPlan} onZero={onZero} />
         <section className="matrix" aria-labelledby="mt-ten">
           <div className="secTitle">
             <h2 id="mt-ten"><button onClick={()=>show(!showMatrix)} aria-expanded={showMatrix}>Ma trận<ChevronDown size={17}/></button></h2>
@@ -136,6 +147,7 @@ export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelec
               {!surplus&&!missing&&<span className="enough"><CircleCheck size={15}/>{exam.items.length?'Đủ '+exam.items.length+'/'+exam.items.length+' câu':'Chưa có câu'}</span>}
             </div>
             <button className="tune" title="Tùy chỉnh thêm" aria-label="Tùy chỉnh thêm" onClick={()=>extras(true)}><SlidersHorizontal size={17} aria-hidden="true"/>Tùy chỉnh thêm</button>
+            <Wipe label="Xóa hết câu trong ma trận" ask={'Xóa hết ' + chosen.length + ' câu trong ma trận?'} note="Bảng số câu và điểm vẫn giữ nguyên." yes="Xóa hết" disabled={!chosen.length} onWipe={onEmpty} />
           </div>
           {showMatrix&&<>
             <section className="focusBox" aria-live="polite">
@@ -190,15 +202,15 @@ export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelec
           </>}
         </section>
         {openExtras&&<Modal title="Tùy chỉnh thêm" onClose={()=>extras(false)}>
-        <More count={TYPES.reduce((sum, { type }) => sum + wanted[type], 0)} chosen={chosen} ratioOn={ratioOn} setRatioOn={setRatioOn} ratio={ratio} setRatio={setRatio} onMake={()=>{onMake();extras(false)}} onFrame={()=>{onFrame();extras(false)}} onEmpty={()=>{onEmpty();extras(false)}} /></Modal>}
+        <More count={TYPES.reduce((sum, { type }) => sum + wanted[type], 0)} ratioOn={ratioOn} setRatioOn={setRatioOn} ratio={ratio} setRatio={setRatio} onMake={()=>{onMake();extras(false)}} onFrame={()=>{onFrame();extras(false)}} /></Modal>}
     </div>;
 }
 
-/** Các chức năng ít dùng hơn: tỉ lệ mức độ, chia giúp, đặt lại số câu, xóa hết câu. */
-function More({ count, chosen, ratioOn, setRatioOn, ratio, setRatio, onMake, onFrame, onEmpty }: {
-    count: number; chosen: readonly string[];
+/** Các chức năng ít dùng hơn: tỉ lệ mức độ, chia giúp, đặt lại số câu. */
+function More({ count, ratioOn, setRatioOn, ratio, setRatio, onMake, onFrame }: {
+    count: number;
     ratioOn: boolean; setRatioOn: (value: boolean) => void; ratio: Ratio; setRatio: (value: Ratio) => void;
-    onMake: () => void; onFrame: () => void; onEmpty: () => void;
+    onMake: () => void; onFrame: () => void;
 }) {
     const setLevel = (index: 0 | 1, value: number) => { const next: Ratio = [...ratio]; next[index] = Math.min(100 - ratio[index ? 0 : 1], value); next[2] = 100 - next[0] - next[1]; setRatio(next); };
     const row = 'flex items-center justify-between gap-3 text-sm';
@@ -211,7 +223,6 @@ function More({ count, chosen, ratioOn, setRatioOn, ratio, setRatio, onMake, onF
                     <div className={row}><span><span className={'mr-2 inline-block size-2.5 rounded-sm ' + LEVEL_COLORS[3]} aria-hidden="true" />{LEVEL_NAMES[3]} (phần còn lại)</span><strong className="tabular-nums">{ratio[2]}%</strong></div></>}
                 <button type="button" className={primary + ' w-full'} disabled={!count} onClick={onMake}><Shuffle aria-hidden="true" className="size-4" />Chia giúp {count} câu</button>
                 <button type="button" className={button + ' w-full'} onClick={onFrame}><Wand2 aria-hidden="true" className="size-4" />Đưa bảng điểm về khung mẫu 12 – 2 – 4 – 2</button>
-                <button type="button" className={button + ' w-full'} disabled={!chosen.length} onClick={onEmpty}><RotateCcw aria-hidden="true" className="size-4" />Xóa hết câu trong ma trận</button>
                 <p className="text-xs text-stone-600">Khung mẫu lấy điểm từng phần (3 – 2 – 2 – 3) và mức độ (40 – 30 – 30) theo phụ lục tham khảo của Công văn 7991. Sửa số nào cũng được.</p></div>
         </div>
     </>;

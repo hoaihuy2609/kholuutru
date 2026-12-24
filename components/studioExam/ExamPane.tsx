@@ -434,7 +434,7 @@ const studioPaper = `
         border: 1px solid #d6d3d1;
         padding: 14px 16px 0 !important;
         margin: 0 -12px 18px !important;
-        scroll-margin-top: 108px;
+        scroll-margin-top: 118px;
     }
     @media (min-width: 900px) { .exam-question { scroll-margin-top: 60px; } }
     .exam-question:hover { border-color: #a1a4d8; }
