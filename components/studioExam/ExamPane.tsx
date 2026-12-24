@@ -438,8 +438,9 @@ const studioPaper = `
     }
     @media (min-width: 900px) { .exam-question { scroll-margin-top: 60px; } }
     .exam-question:hover { border-color: #a1a4d8; }
-    .exam-question.sang { background: white !important; border-color: #c6c5ed !important; }
-    .exam-question.chon { box-shadow: 0 0 0 .6px var(--violet),0 3px 10px #5246d708 !important; border-color: var(--violet) !important; }
+    /* Mọi câu của ô đang chọn trong ma trận đều sáng lên; câu đang xem viền đậm hơn. */
+    .exam-question.sang { background: #f7f6ff !important; border-color: #a19bee !important; }
+    .exam-question.chon { box-shadow: 0 0 0 1px var(--violet),0 3px 10px #5246d708 !important; border-color: var(--violet) !important; }
     .exam-question.chon:before {
         content: '';
         position: absolute;
@@ -451,9 +452,9 @@ const studioPaper = `
         border-radius: 0 3px 3px 0;
     }
     .exam-part-heading { margin-bottom: 14px !important; }
-    /* Khung dưới mỗi câu giữ nguyên kiểu của TOOL_CSS, chỉ khớp lề với thẻ câu; ô đang chọn không tô vàng. */
+    /* Khung dưới mỗi câu giữ nguyên kiểu của TOOL_CSS, chỉ khớp lề với thẻ câu; câu của ô đang chọn đổi vàng thành tím. */
     .tools { margin: 14px -16px 0; padding: 10px 16px; }
-    .sang .tools { background: #f0efec; }
+    .sang .tools { background: #e8e6fc; }
     .cell .o { text-align: left; }
     .answer { margin: 0 -16px; padding-inline: 16px; }
     button:focus-visible { outline: 2px solid var(--violet); }
