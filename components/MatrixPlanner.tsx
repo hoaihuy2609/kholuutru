@@ -67,16 +67,12 @@ const shortAnswerLocked = (chapterId: string, type: string, level: number) =>
 const check = 'size-4 shrink-0 accent-amber-800';
 const maxCount = 99;
 
-export default function MatrixPlanner({ candidates, onCompose, chapterIds, compact = false }: {
+export default function MatrixPlanner({ candidates, onCompose }: {
     candidates: MatrixCandidate[];
     onCompose: (questions: SelectedQuestionItem[]) => void;
-    /** Chỉ hiện các chương này (mở sẵn); bỏ trống để hiện mọi chương. */
-    chapterIds?: readonly string[];
-    /** Bản đặc tả gọn, không có phần giới thiệu và tiến độ. */
-    compact?: boolean;
 }) {
     const id = useId();
-    const chapters = useMemo(() => chapterIds ? allChapters.filter(chapter => chapterIds.includes(chapter.id)) : allChapters, [chapterIds]);
+    const chapters = allChapters;
     /** Mọi chương đều có bản đặc tả theo bài: Trả lời ngắn chỉ còn cột Vận dụng. */
     const shortAnswerApplyOnly = chapters.every(chapter => specLessons(chapter.id).length > 0);
     const levelsFor = (type: typeof formats[number]['value']) =>
@@ -84,7 +80,7 @@ export default function MatrixPlanner({ candidates, onCompose, chapterIds, compa
     const columns = allColumns.filter(column => !(shortAnswerApplyOnly && column.type === 'tu_luan' && column.levelValue !== 3));
     const levelWidth = 58 / columns.filter(column => !hasParts(column.type)).length + '%';
     const [showContents, setShowContents] = useState(true);
-    const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set(chapterIds));
+    const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
     const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
     const [counts, setCounts] = useState<Record<string, Record<string, number>>>({});
     /** Thang điểm và điểm mỗi câu giáo viên sửa tay theo ô (dạng × mức); ô không sửa lấy theo cách chia tự động. */
@@ -148,7 +144,7 @@ export default function MatrixPlanner({ candidates, onCompose, chapterIds, compa
         <div className={'grid items-start gap-3 ' + (showContents
             ? 'lg:grid-cols-[minmax(235px,285px)_minmax(0,1fr)]'
             : 'lg:grid-cols-[auto_minmax(0,1fr)]')}>
-            <aside className="rounded-xl border border-stone-200 bg-white" aria-label="Nội dung Vật lí 10" data-tour="contents">
+            <aside className="rounded-xl border border-stone-200 bg-white" aria-label="Nội dung Vật lí 10">
                 <div className={'flex items-center justify-between gap-2 ' + (showContents
                     ? 'border-b border-stone-200 px-3 py-2'
                     : 'p-1')}>
@@ -204,7 +200,7 @@ export default function MatrixPlanner({ candidates, onCompose, chapterIds, compa
                     <h2 id={id + '-title'} className="font-bold">Ma trận đề kiểm tra</h2>
                     <p className="text-sm text-stone-600">Chọn nội dung bên trái rồi nhập số câu theo từng mức độ. Riêng Đúng/Sai và Tự luận nhập số câu; các ý a, b, c, d của câu được chọn tự nằm ở mức của chúng.</p>
                 </div>
-                <div className="overflow-x-auto rounded-b-xl" tabIndex={0} role="region" aria-label="Bảng phân số câu theo mức độ" data-tour="matrix-table">
+                <div className="overflow-x-auto rounded-b-xl" tabIndex={0} role="region" aria-label="Bảng phân số câu theo mức độ">
                     <table className={'w-full table-fixed border-separate border-spacing-0 text-sm ' + (shortAnswerApplyOnly ? 'min-w-[880px]' : 'min-w-[1040px]')}>
                         <colgroup>
                             <col className="w-[10%]" />
@@ -213,7 +209,7 @@ export default function MatrixPlanner({ candidates, onCompose, chapterIds, compa
                         {formats.map(format => <colgroup key={format.value}>
                             {levelsFor(format.value).map(level => <col key={level.value} style={{ width: hasParts(format.value) ? '9%' : levelWidth }} />)}
                         </colgroup>)}
-                        <thead className="bg-stone-100 text-stone-800" data-tour="matrix-rows">
+                        <thead className="bg-stone-100 text-stone-800">
                             <tr>
                                 <th scope="col" rowSpan={2} className={cell + ' text-left'}>Chương</th>
                                 <th scope="col" rowSpan={2} className={cell + ' text-left'}>Nội dung</th>
@@ -230,7 +226,7 @@ export default function MatrixPlanner({ candidates, onCompose, chapterIds, compa
                                 ))}
                             </tr>
                         </thead>
-                        {selectedChapters.map(chapter => <tbody key={chapter.id} data-tour="matrix-rows">
+                        {selectedChapters.map(chapter => <tbody key={chapter.id}>
                             {chapter.topics.map(([topicId, name], index) => <Fragment key={topicId}>
                                 <tr className="group">
                                     {index === 0 && (
@@ -306,7 +302,7 @@ export default function MatrixPlanner({ candidates, onCompose, chapterIds, compa
                                 ))}
                             </tr>
                             <tr>
-                                <td colSpan={columns.length + 2} className="border-b border-stone-200 bg-white px-3 py-2.5 text-left text-sm font-normal" data-tour="matrix-total">
+                                <td colSpan={columns.length + 2} className="border-b border-stone-200 bg-white px-3 py-2.5 text-left text-sm font-normal">
                                     <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
                                         {[1, 2, 3].map(level => <span key={level}>{MATRIX_LEVELS[level]}: <strong>{pointText(levelScore(level))}</strong> điểm{totalScore ? ' (' + pointText(Math.round(levelScore(level) / totalScore * 1000) / 10) + '%)' : ''}</span>)}
                                         {wholeScores.length > 0 && <span className="text-stone-600">{wholeScores.map(({ format, score }, index) => <Fragment key={format}>{index > 0 && ' · '}{format}: <strong>{pointText(score)}</strong> điểm</Fragment>)} (mức theo ý của câu được chọn)</span>}
@@ -328,7 +324,7 @@ export default function MatrixPlanner({ candidates, onCompose, chapterIds, compa
             </section>
         </div>
         {lessons
-            ? <LessonSpecification key={lessons.map(topic => topic.key).join('|')} allocations={allocations} topics={lessons} candidates={candidates} onCompose={onCompose} compact={compact} scale={scale} />
+            ? <LessonSpecification key={lessons.map(topic => topic.key).join('|')} allocations={allocations} topics={lessons} candidates={candidates} onCompose={onCompose} scale={scale} />
             : <>
                 {lessonsWithoutLines && <p className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-950">
                     Câu của chương này chưa được gắn vào dòng YCCĐ theo bài, nên bản đặc tả dùng cách chọn theo vị trí câu. Nạp file gắn dòng YCCĐ ở mục Rà YCCĐ → Nhập mức độ để dùng bản đặc tả theo bài.
