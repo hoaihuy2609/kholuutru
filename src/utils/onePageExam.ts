@@ -317,14 +317,18 @@ const withPart = (plan: Plan, type: QType, count: number, price?: number): Plan 
 /** Số câu cho vừa số điểm: giữ điểm mỗi câu nếu chia hết, không thì dùng câu 0,25 điểm. */
 const fitCount = (score: number, price: number) => [price, 0.25].flatMap(each => whole(score / each) && score / each <= MAX_COUNT + 1e-6 ? [{ count: Math.round(score / each), price: each }] : [])[0];
 
-/** Bù cho đủ thang điểm bằng Trắc nghiệm, rồi tới Trả lời ngắn; không đổi phần giáo viên vừa sửa. Dạng nào bù vừa khít mà vẫn giữ điểm mỗi câu thì dùng trước. */
+/** Dạng dùng để bù điểm: phải đang có câu. Dạng đang 0 câu thì web không tự thêm vào. */
+const fillers = (plan: Plan, edited?: QType) => (['trac_nghiem', 'tu_luan'] as const).filter(type => type !== edited && plan.wanted[type] > 0 && priceOf(type, plan.points) !== undefined);
+export const canBalance = (plan: Plan, edited?: QType) => fillers(plan, edited).length > 0;
+
+/** Bù cho đủ thang điểm bằng Trắc nghiệm, rồi tới Trả lời ngắn; không đổi phần giáo viên vừa sửa. Dạng nào bù vừa khít mà vẫn giữ điểm mỗi câu thì dùng trước. Không bù tới mức xóa sạch một dạng. */
 export function balancePlan(plan: Plan, edited: QType | undefined, scale: number, mixed: number): Plan {
     let next = plan;
-    for (const exact of [true, false]) for (const type of ['trac_nghiem', 'tu_luan'] as const) {
-        const price = priceOf(type, next.points), gap = tidy(scale - planTotal(next, mixed));
-        if (!gap || type === edited || price === undefined) continue;
-        const score = tidy(partScore(next, type, mixed) + gap), found = fitCount(Math.max(0, score), price);
-        if (found && (!exact || score > 0 && found.price === price)) next = withPart(next, type, found.count, found.price);
+    for (const exact of [true, false]) for (const type of fillers(plan, edited)) {
+        const price = priceOf(type, next.points)!, gap = tidy(scale - planTotal(next, mixed));
+        if (!gap) continue;
+        const score = tidy(partScore(next, type, mixed) + gap), found = score > 0 ? fitCount(score, price) : undefined;
+        if (found && (!exact || found.price === price)) next = withPart(next, type, found.count, found.price);
     }
     return next;
 }

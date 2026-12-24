@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SelectedQuestionItem } from '../services/examLatexService';
 import { LESSON_LINES } from '../data/lessonLines';
 import { dropPart, followPrice, restorePart, setPart, setStep, type Marks } from '../utils/essayMarks';
-import { balancePlan, carryMarks, deriveExam, editPlan, goalsOf, LESSONS, loadBank, makeExam, pickOne, planTotal, sortIds, twinExam, TYPES,
+import { balancePlan, canBalance, carryMarks, deriveExam, editPlan, goalsOf, LESSONS, loadBank, makeExam, pickOne, planTotal, sortIds, twinExam, TYPES,
     type BankEntry, type Plan, type PlanField, type QType, type Wanted } from '../utils/onePageExam';
 
 const frame: Plan = { wanted: { trac_nghiem: 12, dung_sai: 2, tu_luan: 4, written: 2 },
@@ -32,6 +32,15 @@ describe('bảng số câu và điểm', () => {
     });
     it('tắt tự cân thì giữ nguyên mọi số giáo viên nhập', () => {
         expect(editPlan(frame, 'cau', 'dung_sai', 4, false, 10, 0).plan).toEqual(plan({ dung_sai: 4 }));
+    });
+    it('dạng đang 0 câu thì không tự thêm, dạng đang có câu thì không tự xóa sạch', () => {
+        const only = plan({ trac_nghiem: 40, dung_sai: 0, tu_luan: 0, written: 0 });
+        const less = editPlan(only, 'cau', 'trac_nghiem', 12, true, 10, 0).plan!;
+        expect(less.wanted).toEqual({ trac_nghiem: 12, dung_sai: 0, tu_luan: 0, written: 0 });
+        expect(canBalance(less, 'trac_nghiem')).toBe(false);
+        const more = editPlan(frame, 'cau', 'dung_sai', 5, true, 10, 0).plan!;
+        expect(more.wanted).toEqual({ ...frame.wanted, dung_sai: 5 });
+        expect(editPlan(more, 'cau', 'dung_sai', 2, true, 10, 0).plan).toEqual(frame);
     });
     it('đã đủ điểm thì không đổi gì', () => expect(balancePlan(frame, undefined, 10, 0)).toBe(frame));
     it('gõ số bất kì: số câu luôn nguyên, không âm, không tự đổi Đúng/Sai và Tự luận', () => {
