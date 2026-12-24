@@ -4,7 +4,7 @@ import 'katex/dist/katex.min.css';
 import '../../src/fonts/latin-modern/latin-modern.css';
 import { DEFAULT_EXAM_STYLE, type ExamStyleConfig } from '../../src/services/examLatexService';
 import { examImageKey, examImageWidth, type ExamImageWidths } from '../../src/utils/examImageSizes';
-import { balancePlan, carryMarks, cellName, cellOf, colOf, deriveExam, LESSONS, loadBank, makeExam, mostEssay, partScore, pickOne, priceOf, pointOf, readEssays, selOf, sortIds, twinExam, typeOf, TYPES, COLS, type Plan, type Bank, type BankEntry, type Points, type QType, type Ratio, type Sel, type Wanted } from '../../src/utils/onePageExam';
+import { balancePlan, canBalance, carryMarks, cellName, cellOf, colOf, deriveExam, LESSONS, loadBank, makeExam, mostEssay, partScore, pickOne, planTotal, priceOf, pointOf, readEssays, selOf, sortIds, twinExam, typeOf, TYPES, COLS, type Plan, type Bank, type BankEntry, type Points, type QType, type Ratio, type Sel, type Wanted } from '../../src/utils/onePageExam';
 import { followPrice, type Mark, type Marks } from '../../src/utils/essayMarks';
 import { FRAME, MatrixPane } from './MatrixPane';
 import { ExamPane, type Flash, type View } from './ExamPane';
@@ -19,11 +19,11 @@ const ALL = LESSONS.map(lesson => lesson.id);
 type Pane = 'matran' | 'de';
 
 interface Saved {
-    lessons: number[]; wanted: Wanted; auto: boolean; points: Points; scale: number; ratioOn: boolean; ratio: Ratio; chosen: string[]; outcomes: Record<string, string>; marks: Marks;
+    lessons: number[]; wanted: Wanted; auto: boolean; /** Bảng số câu và điểm đang nhập dở, chưa đủ thang điểm: web để yên cho giáo viên gõ, đủ rồi mới tự cân. */ filling: boolean; points: Points; scale: number; ratioOn: boolean; ratio: Ratio; chosen: string[]; outcomes: Record<string, string>; marks: Marks;
     widths: ExamImageWidths; config: ExamStyleConfig; extra: Extra; mix: Mix;
 }
 /** Mở ra có sẵn số câu và điểm theo khung mẫu; ma trận để trống cho giáo viên tự chia. */
-const fresh = (): Saved => ({ lessons: ALL, wanted: FRAME.wanted, auto: true, points: FRAME.points, scale: 10, ratioOn: true, ratio: FRAME.ratio,
+const fresh = (): Saved => ({ lessons: ALL, wanted: FRAME.wanted, auto: true, filling: false, points: FRAME.points, scale: 10, ratioOn: true, ratio: FRAME.ratio,
     chosen: [], outcomes: {}, marks: {}, widths: {},
     config: { ...DEFAULT_EXAM_STYLE, mathFont: 'Latin Modern', headerTitle: '', schoolName: '', examName: 'KIỂM TRA ĐỊNH KÌ', subject: 'Vật lí 10', duration: FRAME.duration },
     extra: { assessmentTime: '', scope: '', partPoints: true, detailed: true }, mix: { count: 1, questions: true, choices: true, statements: false, seed: 20261222, keep: {} } });
@@ -35,7 +35,7 @@ function load(bank: Bank): { saved: Saved; lost: number } | undefined {
         return { lost: value.chosen.length - chosen.length, saved: { ...start, ...value, chosen, marks: value.marks && typeof value.marks === 'object' ? value.marks : {}, config: { ...start.config, ...value.config }, extra: { ...start.extra, ...value.extra }, mix: { ...start.mix, ...value.mix } } };
     } catch { return undefined; }
 }
-type Past = Pick<Saved, 'chosen' | 'wanted' | 'points' | 'outcomes' | 'marks' | 'lessons' | 'scale'> & { /** Chỉ có ở bước đã đổi công tắc tự cân, để lùi lại thì công tắc về như trước. */ auto?: boolean };
+type Past = Pick<Saved, 'chosen' | 'wanted' | 'points' | 'outcomes' | 'marks' | 'lessons' | 'scale' | 'filling'>;
 /** Một bước đã làm: trạng thái trước đó và câu mô tả. */
 type Step = Past & { text: string };
 
@@ -100,7 +100,7 @@ function Builder({ bank }: { bank: Bank }) {
     const seen = useRef(new Set<string>());
     const clock = useRef(1);
     const patch = (value: Partial<Saved>) => setState(previous => ({ ...previous, ...value }));
-    const { lessons, wanted, auto, points, scale, ratioOn, ratio, chosen, outcomes, marks, widths, config, extra, mix } = state;
+    const { lessons, wanted, auto, filling, points, scale, ratioOn, ratio, chosen, outcomes, marks, widths, config, extra, mix } = state;
 
     // Chỉ lưu khi có sửa; đóng trang thì lưu ngay phần chưa kịp lưu.
     const stored = useRef({ state, past }), latest = useRef({ state, past });
@@ -136,15 +136,15 @@ function Builder({ bank }: { bank: Bank }) {
     const light = (ids: string[], act?: string, scroll = false) => setFlash({ ids, at: ++clock.current, act, scroll });
     /** Mọi thay đổi có thể hoàn tác. Đổi câu trong đề thì điểm riêng của câu tự luận đi theo câu thay nó. */
     const change = (value: Partial<Past>, text: string) => {
-        setPast(previous => [...previous.slice(-39), { chosen, wanted, points, outcomes, marks, lessons, scale, ...(value.auto === undefined ? {} : { auto }), text }]); setToast(undefined);
+        setPast(previous => [...previous.slice(-39), { chosen, wanted, points, outcomes, marks, lessons, scale, filling, text }]); setToast(undefined);
         if (!value.chosen) { patch(value); return; }
         const kept = carryMarks(marks, chosen, value.chosen, exam.essays), now: Plan = { wanted, points, own: readEssays(bank, value.chosen, points, kept).own };
         // Câu mang điểm riêng rời khỏi đề thì tổng điểm Tự luận đổi: đang tự cân thì bù lại luôn.
-        const next = auto && now.own !== exam.own ? balancePlan(now, 'written', scale, mixed) : now;
+        const next = live && now.own !== exam.own ? balancePlan(now, 'written', scale, mixed) : now;
         patch({ ...value, marks: kept, wanted: next.wanted, points: next.points });
     };
     const last = past[past.length - 1];
-    const undo = () => { if (!last) return; const { text: _, ...before } = last; setPast(past.slice(0, -1)); patch(before); say('Đã lùi lại một bước.'); setImage(undefined); };
+    const undo = () => { if (!last) return; const { text: _, ...before } = last; setPast(past.slice(0, -1)); patch({ filling: false, ...before }); say('Đã lùi lại một bước.'); setImage(undefined); };
     // Không có nút trên thanh, chỉ nhận Ctrl+Z. Đang gõ trong ô nào thì để trình duyệt tự lùi chữ trong ô đó.
     const undoing = useRef(undo);
     undoing.current = undo;
@@ -165,11 +165,16 @@ function Builder({ bank }: { bank: Bank }) {
 
     const mixed = COLS.filter(col => col.type === 'trac_nghiem').reduce((sum, col) => sum + chosen.filter(id => bank.byId.get(id)!.col === col.key).length * pointOf(col, points), 0);
     const inType = (ids: readonly string[], type: QType) => ids.filter(id => bank.byId.get(id)!.item.type === type).length;
-    const plan: Plan = { wanted, points, own: exam.own };
+    const plan: Plan = { wanted, points, own: exam.own }, full = planTotal(plan, mixed) === scale;
+    /** Tự cân chỉ giữ cho bảng đã đủ điểm khỏi lệch. */
+    const live = auto && (!filling || full);
+    useEffect(() => { if (filling && full) patch({ filling: false }); }, [filling, full]);
+    /** Thiếu điểm mà không còn dạng nào để bù thì coi như giáo viên đang nhập dở. */
+    const unfinished = (next: Plan, edited?: QType) => filling || planTotal(next, mixed) !== scale && !canBalance(next, edited);
     const priced = (next: Plan, type: QType) => priceOf(type, next.points) !== priceOf(type, points);
     /** Câu kể những phần web tự bù và chỗ ma trận đang dư sau khi đổi bảng 1. */
     function moves(next: Plan, edited?: QType) {
-        const moved = TYPES.filter(({ type }) => type === edited ? type !== 'written' && auto && priced(next, type) : (priced(next, type) || next.wanted[type] !== wanted[type] || partScore(next, type, mixed) !== partScore(plan, type, mixed)));
+        const moved = TYPES.filter(({ type }) => type === edited ? type !== 'written' && live && priced(next, type) : (priced(next, type) || next.wanted[type] !== wanted[type] || partScore(next, type, mixed) !== partScore(plan, type, mixed)));
         const over = TYPES.filter(({ type }) => inType(chosen, type) > next.wanted[type]).map(({ type, name }) => (inType(chosen, type) - next.wanted[type]) + ' câu ' + name);
         return ((moved.length ? moved.map(({ type, name }) => name + (type === edited ? ' thành ' : ' tự đổi thành ') + String(partScore(next, type, mixed)).replace('.', ',') + ' điểm, ' + next.wanted[type] + ' câu' + (priced(next, type) ? ', mỗi câu ' + String(priceOf(type, next.points)).replace('.', ',') + ' điểm' : '')).join('; ') + '.' : '') + (over.length ? ' Ma trận đang dư ' + over.join(', ') + '.' : '')).trim();
     }
@@ -177,7 +182,7 @@ function Builder({ bank }: { bank: Bank }) {
     function setPlan(next: Plan, edited?: QType) {
         // Đặt lại điểm chung của Tự luận thì các câu thôi mang điểm riêng.
         const uniform = next.own === undefined && (plan.own !== undefined || priced(next, 'written'));
-        change({ wanted: next.wanted, points: next.points, ...(uniform ? { marks: followPrice(marks) } : {}) }, (edited !== 'written' && moves(next, edited)) || (edited ? typeOf(edited).name + ' thành ' + String(partScore(next, edited, mixed)).replace('.', ',') + ' điểm, ' + next.wanted[edited] + ' câu. ' + (edited === 'written' ? moves(next, edited) : '') : 'Đã sửa bảng số câu và điểm.').trim());
+        change({ wanted: next.wanted, points: next.points, filling: unfinished(next, edited), ...(uniform ? { marks: followPrice(marks) } : {}) }, (edited !== 'written' && moves(next, edited)) || (edited ? typeOf(edited).name + ' thành ' + String(partScore(next, edited, mixed)).replace('.', ',') + ' điểm, ' + next.wanted[edited] + ' câu. ' + (edited === 'written' ? moves(next, edited) : '') : 'Đã sửa bảng số câu và điểm.').trim());
     }
     /** Sửa điểm hoặc bỏ bớt ý của một câu tự luận trong đề. Đang tự cân thì Trắc nghiệm, Trả lời ngắn bù lại như khi sửa ở bảng 1. */
     function setMark(id: string, mark: Mark, text: string, warn = '') {
@@ -186,9 +191,9 @@ function Builder({ bank }: { bank: Bank }) {
         let next: Plan = { wanted, points, own: read.own };
         // Mọi câu cùng một điểm mới thì đó là điểm chung ở bảng 1.
         if (next.own !== undefined && totals.length === wanted.written && totals[0].total > 0 && totals.every(essay => essay.total === totals[0].total)) next = { wanted, points: { ...points, 'written:0': totals[0].total } };
-        if (auto) next = balancePlan(next, 'written', scale, mixed);
+        if (live) next = balancePlan(next, 'written', scale, mixed);
         const rest = moves(next, 'written');
-        change({ marks: nextMarks, wanted: next.wanted, points: next.points }, text + (rest ? ' ' + rest : ''));
+        change({ marks: nextMarks, wanted: next.wanted, points: next.points, filling: unfinished(next, 'written') }, text + (rest ? ' ' + rest : ''));
         const note = [warn, next.wanted === wanted ? '' : rest].filter(Boolean).join(' ');
         if (note) say(note);
     }
@@ -303,12 +308,11 @@ function Builder({ bank }: { bank: Bank }) {
       </header>
       <div className={'work' + (beside ? ' withExam' : '')}>
         <div hidden={beside} className={'side '+ (pane==='matran'?'':'hideSmall')}>
-                <MatrixPane bank={bank} exam={exam} chosen={chosen} lessons={lessons} onLesson={setLesson} sel={activeSel} onSelect={selectCell} wanted={wanted} auto={auto} setAuto={value => { patch({ auto: value }); if (value) { const next = balancePlan(plan, undefined, scale, mixed); if (next.wanted !== wanted) setPlan(next); } }} onPlan={setPlan} onCell={setCell} onQuestion={goQuestion}
+                <MatrixPane bank={bank} exam={exam} chosen={chosen} lessons={lessons} onLesson={setLesson} sel={activeSel} onSelect={selectCell} wanted={wanted} auto={auto} live={live} setAuto={value => patch({ auto: value, filling: !full })} onPlan={setPlan} onCell={setCell} onQuestion={goQuestion}
                     onAdd={cell => setPicking({ mode: 'add', type: colOf(cell.col).type, lesson: cell.lesson, col: cell.col })} points={points} scale={scale}
                     ratioOn={ratioOn} setRatioOn={value => patch({ ratioOn: value })} ratio={ratio} setRatio={value => patch({ ratio: value })}
                     onMake={make} onFrame={() => { patch({ ratio: FRAME.ratio, ratioOn: true }); setConfig({ duration: FRAME.duration }); change({ wanted: FRAME.wanted, points: FRAME.points, scale: 10, marks: {} }, 'Bảng điểm đã về khung mẫu, ma trận giữ nguyên.'); }} onEmpty={() => { change({ chosen: [] }, 'Đã xóa hết câu trong ma trận.'); setSel(undefined); }}
-                    // Đang tự cân thì gõ số đầu tiên là web bù ngay các dạng khác, nên tắt để giáo viên gõ lại từng dạng.
-                    onZero={() => change({ wanted: { trac_nghiem: 0, dung_sai: 0, tu_luan: 0, written: 0 }, marks: followPrice(marks), auto: false }, 'Đã đưa số câu về 0.')} />
+                    onZero={() => change({ wanted: { trac_nghiem: 0, dung_sai: 0, tu_luan: 0, written: 0 }, marks: followPrice(marks), filling: true }, 'Đã đưa số câu về 0.')} />
             </div>
             <div ref={desk} className={'desk '+ (pane==='de'?'':'hideSmall')}>
                 <ExamPane {...sheet} bar={bar} view={view} visible={wide || pane === 'de'} beside={beside} />

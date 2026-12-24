@@ -37,8 +37,8 @@ function Wipe({ label, ask, note, yes, disabled, onWipe }: { label: string; ask:
     </>;
 }
 
-/** Bảng đầu tiên: giáo viên định điểm từng phần và số câu. Bật tự cân thì Trắc nghiệm và Trả lời ngắn tự bù cho đủ thang điểm. */
-function Structure({ plan, mixed, scale, auto, setAuto, onPlan, onZero }: { plan: Plan; mixed: number; scale: number; auto: boolean; setAuto: (value: boolean) => void; onPlan: (plan: Plan, edited?: QType) => void; onZero: () => void }) {
+/** Bảng đầu tiên: giáo viên định điểm từng phần và số câu. Bật tự cân mà bảng đã đủ điểm (`live`) thì sửa một dạng, Trắc nghiệm hoặc Trả lời ngắn tự bù cho khỏi lệch; chưa đủ thì để yên. */
+function Structure({ plan, mixed, scale, auto, live, setAuto, onPlan, onZero }: { plan: Plan; mixed: number; scale: number; auto: boolean; live: boolean; setAuto: (value: boolean) => void; onPlan: (plan: Plan, edited?: QType) => void; onZero: () => void }) {
     const [draft, setDraft] = useState<{ key: string; text: string }>();
     const [ask, setAsk] = useState<{ why: string; type: QType; options: Plan[] }>();
     useEffect(() => setAsk(undefined), [plan.wanted, plan.points, plan.own, auto, scale]);
@@ -50,9 +50,9 @@ function Structure({ plan, mixed, scale, auto, setAuto, onPlan, onZero }: { plan
         const price = priceOf(type, plan.points), count = plan.wanted[type], by = price ? gap / price : 0, near = Math.round(by);
         return near && count && Math.abs(by - near) < 1e-6 && (near > 0 ? near <= 8 && count + near <= MAX_COUNT : -near <= count / 2) ? [{ type, count, by: near }] : [];
     }).sort((a, b) => Math.abs(a.by) - Math.abs(b.by)).slice(0, 2);
-    const essays = partScore(plan, 'written', mixed) * 4, odd = auto && Math.abs(essays - Math.round(essays)) > 1e-6;
+    const essays = partScore(plan, 'written', mixed) * 4, odd = live && Math.abs(essays - Math.round(essays)) > 1e-6;
     const edit = (field: PlanField, type: QType, value: number) => {
-        const result = editPlan(plan, field, type, value, auto, scale, mixed);
+        const result = editPlan(plan, field, type, value, live, scale, mixed);
         if (result.plan) onPlan(result.plan, type); else setAsk({ why: result.why!, type, options: result.options });
     };
     const box = (field: PlanField, type: QType, label: string, value: number | undefined, step: number) => {
@@ -85,7 +85,7 @@ function Structure({ plan, mixed, scale, auto, setAuto, onPlan, onZero }: { plan
     return <section className="structure" aria-labelledby="mt-cau">
       <div className="secTitle">
         <h2 id="mt-cau"><button type="button" onClick={()=>expand(!expanded)} aria-expanded={expanded}>Số câu và điểm<ChevronDown size={17}/></button></h2>
-        <div className="autoExplain" title={auto?"Nhập điểm từng phần để tính số câu. Trắc nghiệm và Trả lời ngắn tự bù cho đủ điểm.":"Nhập cả số câu và điểm để xem phần thiếu hoặc dư."}><Toggle checked={auto} onChange={setAuto} label={'Tự cân đủ ' + vn(scale) + ' điểm'}/></div>
+        <div className="autoExplain" title={auto?'Bảng đã đủ ' + vn(scale) + ' điểm mà sửa một dạng thì Trắc nghiệm hoặc Trả lời ngắn tự bù cho khỏi lệch. Chưa đủ thì web để yên.':"Nhập cả số câu và điểm để xem phần thiếu hoặc dư."}><Toggle checked={auto} onChange={setAuto} label={'Tự cân đủ ' + vn(scale) + ' điểm'}/></div>
         <Wipe label="Đưa số câu về 0" ask="Đưa số câu về 0?" note="Câu trong ma trận vẫn giữ nguyên." yes="Đưa về 0" disabled={!questions} onWipe={onZero} />
       </div>
       {expanded && <table className="points">
@@ -108,9 +108,9 @@ function Structure({ plan, mixed, scale, auto, setAuto, onPlan, onZero }: { plan
     </section>;
 }
 
-export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelect, wanted, auto, setAuto, onPlan, onCell, onQuestion, onAdd, points, scale, ratioOn, setRatioOn, ratio, setRatio, onMake, onFrame, onEmpty, onZero }: {
+export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelect, wanted, auto, live, setAuto, onPlan, onCell, onQuestion, onAdd, points, scale, ratioOn, setRatioOn, ratio, setRatio, onMake, onFrame, onEmpty, onZero }: {
     bank: Bank; exam: Exam; chosen: readonly string[]; lessons: readonly number[]; onLesson: (lesson: number, on: boolean) => void;
-    sel?: Sel; onSelect: (sel?: Sel) => void; wanted: Wanted; auto: boolean; setAuto: (value: boolean) => void; onPlan: (plan: Plan, edited?: QType) => void; onCell: (lesson: number, col: string, count: number) => void; onQuestion: (id: string) => void; onAdd: (sel: Sel) => void;
+    sel?: Sel; onSelect: (sel?: Sel) => void; wanted: Wanted; auto: boolean; /** Đang tự bù: bật tự cân và bảng đã đủ điểm. */ live: boolean; setAuto: (value: boolean) => void; onPlan: (plan: Plan, edited?: QType) => void; onCell: (lesson: number, col: string, count: number) => void; onQuestion: (id: string) => void; onAdd: (sel: Sel) => void;
     points: Points; scale: number;
     ratioOn: boolean; setRatioOn: (value: boolean) => void; ratio: Ratio; setRatio: (value: Ratio) => void;
     onMake: () => void; onFrame: () => void; /** Xóa hết câu trong ma trận. */ onEmpty: () => void; /** Đưa số câu cả bốn dạng về 0. */ onZero: () => void;
@@ -137,7 +137,7 @@ export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelec
     useEffect(()=>{if(sel?.id)show(true)},[sel?.id]);
     const [openExtras,extras]=useState(false);
     return <div className="board">
-        <Structure plan={plan} mixed={mixed} scale={scale} auto={auto} setAuto={setAuto} onPlan={onPlan} onZero={onZero} />
+        <Structure plan={plan} mixed={mixed} scale={scale} auto={auto} live={live} setAuto={setAuto} onPlan={onPlan} onZero={onZero} />
         <section className="matrix" aria-labelledby="mt-ten">
           <div className="secTitle">
             <h2 id="mt-ten"><button onClick={()=>show(!showMatrix)} aria-expanded={showMatrix}>Ma trận<ChevronDown size={17}/></button></h2>
