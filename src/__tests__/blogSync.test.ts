@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import JSZip from 'jszip';
 import { xorObfuscate } from '../lib/crypto';
 import { packBlogSnapshot, unpackBlogSnapshot } from '../services/blogSnapshot';
 import { useBlogStore } from '../stores/useContentStore';
 import { classifyImportedQuestion } from '../utils/studyJsonImport';
 import { getBlogImageReference } from '../utils/blogImageUploads';
+
+// Có khóa như web thật: không có khóa thì chữ không bị xáo, đo cỡ file sẽ sai.
+vi.hoisted(() => vi.stubEnv('VITE_XOR_KEY', 'khoa-chi-dung-khi-chay-test-0123'));
 
 const mocks = vi.hoisted(() => ({
     records: [] as { id: string }[],
@@ -267,8 +271,8 @@ describe('blog snapshot sync', () => {
         const oldPackMs = performance.now() - before;
         const after = performance.now();
         const { blob, name } = await packBlogSnapshot(latest);
-        expect(name).toBe('blog_vault_v2.zip');
-        expect(blob.size).toBeLessThan(oldSize);
+        expect(name).toBe('blog_vault_v3.bin');
+        expect(blob.size).toBeLessThan(oldSize / 4);
         console.info(`500 câu thử: ${oldSize} → ${blob.size} byte, đóng gói ${oldPackMs.toFixed(1)} → ${(performance.now() - after).toFixed(1)} ms`);
         mocks.index.mockResolvedValueOnce({ data: { telegram_file_id: 'old' } })
             .mockResolvedValue({ data: { telegram_file_id: 'new' } });
@@ -277,5 +281,72 @@ describe('blog snapshot sync', () => {
         expect((await getStudyLibrary(false)).blogs).toEqual(latest.filter(blog => blog.is_published));
         await getStudyLibrary(false);
         expect(mocks.proxyDownload).toHaveBeenCalledTimes(2);
+    });
+
+    it('nén trước rồi mới xáo: nhẹ hơn hẳn kiểu zip cũ, mở lại đúng từng chữ, không lộ chữ thô', async () => {
+        const records = Array.from({ length: 300 }, (_, index) => ({ id: 'câu ' + index, is_published: true,
+            content: `Một vật khối lượng ${(index * 37) % 211} kg trượt trên mặt phẳng nghiêng. <svg viewBox="0 0 10 10"><path d="M0 0L${index} 9"/></svg> 😀` }));
+        const zip = new JSZip();
+        zip.file('blog_vault_v1.json', xorObfuscate(JSON.stringify(records)));
+        const oldZip = await zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
+        const packed = new Uint8Array(await (await packBlogSnapshot(records)).blob.arrayBuffer());
+
+        expect(await unpackBlogSnapshot(oldZip)).toEqual(records);
+        expect(await unpackBlogSnapshot(packed)).toEqual(records);
+        expect(packed.length).toBeLessThan(oldZip.length / 2);
+        expect(new TextDecoder().decode(packed)).not.toContain('Một vật');
+        await expect(unpackBlogSnapshot(packed.slice(0, packed.length - 200))).rejects.toThrow();
+    });
+
+    describe('người xem mở bằng kho trên máy', () => {
+        const cached = [{ id: 'cũ', is_published: true }, { id: 'nháp', is_published: false }];
+        const latest = [{ id: 'mới', is_published: true }];
+        beforeEach(() => { mocks.cache.set('physivault_blogs_reader', cached).set('physivault_blogs_reader_file_id', 'file-1'); });
+
+        it('trả kho trên máy ngay, không đợi máy chủ, rồi báo kho mới đúng một lần', async () => {
+            let answer!: (value: unknown) => void;
+            mocks.index.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+            mocks.proxyDownload.mockResolvedValue(await (await packBlogSnapshot(latest)).blob.arrayBuffer());
+            const checked = vi.fn();
+            expect((await getStudyLibrary(false, checked)).blogs).toEqual([cached[0]]);
+            expect(checked).not.toHaveBeenCalled();
+
+            answer({ data: { telegram_file_id: 'file-2' } });
+            await vi.waitFor(() => expect(checked).toHaveBeenCalled());
+            expect(checked.mock.calls).toEqual([[{ blogs: latest, lessons: [] }]]);
+            expect(mocks.cache.get('physivault_blogs_reader')).toEqual(latest);
+            expect(mocks.cache.get('physivault_blogs_reader_file_id')).toBe('file-2');
+        });
+
+        it('kho không đổi hoặc mạng lỗi thì giữ kho trên máy và vẫn báo đã kiểm xong', async () => {
+            const checked = vi.fn();
+            mocks.index.mockResolvedValue({ data: { telegram_file_id: 'file-1' } });
+            await getStudyLibrary(false, checked);
+            await vi.waitFor(() => expect(checked).toHaveBeenCalledTimes(1));
+            mocks.index.mockResolvedValue({ data: { telegram_file_id: 'file-2' } });
+            mocks.proxyDownload.mockRejectedValue(new Error('mất mạng'));
+            await getStudyLibrary(false, checked);
+            await vi.waitFor(() => expect(checked).toHaveBeenCalledTimes(2));
+            expect(checked.mock.calls.every(([newer]) => newer === undefined)).toBe(true);
+            expect(mocks.cache.get('physivault_blogs_reader')).toEqual(cached);
+            expect(mocks.cache.get('physivault_blogs_reader_file_id')).toBe('file-1');
+        });
+
+        it('máy chưa có kho thì đợi tải xong mới trả về', async () => {
+            mocks.cache.clear();
+            mocks.index.mockResolvedValue({ data: { telegram_file_id: 'file-2' } });
+            mocks.proxyDownload.mockResolvedValue(await (await packBlogSnapshot(latest)).blob.arrayBuffer());
+            const checked = vi.fn();
+            expect((await getStudyLibrary(false, checked)).blogs).toEqual(latest);
+            expect(checked.mock.calls).toEqual([[]]);
+        });
+
+        it('trang quản lý vẫn đọc kho riêng trên máy, không bị kho trên máy chủ thay', async () => {
+            mocks.records = [{ id: 'đang sửa' }];
+            const checked = vi.fn();
+            expect((await getStudyLibrary(true, checked)).blogs).toEqual([{ id: 'đang sửa' }]);
+            expect(mocks.index).not.toHaveBeenCalled();
+            expect(checked.mock.calls).toEqual([[]]);
+        });
     });
 });

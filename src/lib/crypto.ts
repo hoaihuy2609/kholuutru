@@ -56,6 +56,13 @@ export const xorDeobfuscate = (encoded: string): string => {
     }
 };
 
+/** Xáo từng byte bằng khóa XOR; chạy lại lần nữa thì ra byte ban đầu. */
+export const xorBytes = (data: Uint8Array): Uint8Array<ArrayBuffer> => {
+    const result = new Uint8Array(data.length);
+    for (let i = 0; i < data.length; i++) result[i] = data[i] ^ XOR_KEY_BYTES[i % XOR_KEY_LEN];
+    return result;
+};
+
 export const fnvHash = (s: string): string => {
     let h = 0x811c9dc5;
     for (let i = 0; i < s.length; i++) {
