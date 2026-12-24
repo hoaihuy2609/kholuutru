@@ -26,7 +26,8 @@ const specLineOf = (chapterId: string | undefined, value: unknown) => {
 };
 
 const ExamMatrixBuilder = React.lazy(() => import('./ExamMatrixBuilder'));
-const StudioExam = React.lazy(() => import('./studioExam/StudioExam'));
+const loadStudioExam = () => import('./studioExam/StudioExam');
+const StudioExam = React.lazy(loadStudioExam);
 const ChapterOutcomeExchange = React.lazy(() => import('./ChapterOutcomeExchange'));
 
 // ─────────────────────────────────────────────────────────────
@@ -407,7 +408,8 @@ interface BlogListProps {
     onSaveLesson?: (section: StudySection, title: string, id?: string, group?: StudyQuestionGroup) => Promise<StudyLesson | null>;
     onDeleteEmptyLesson?: (id: string) => Promise<'deleted' | 'not_empty' | 'failed'>;
     onLibraryLoaded: (library: StudyLibrary) => void;
-    getStudyLibrary: (isAdmin: boolean) => Promise<StudyLibrary>;
+    /** `onChecked` chạy một lần khi đã hỏi xong máy chủ, kèm kho mới nếu kho vừa trả về đã cũ. */
+    getStudyLibrary: (isAdmin: boolean, onChecked?: (newer?: StudyLibrary) => void) => Promise<StudyLibrary>;
     renderMatrixEditor?: (draft: MatrixQuestionDraft, blogs: BlogPost[], onBack: () => void, onSaved: (blog: BlogPost) => void) => React.ReactNode;
 }
 
@@ -520,6 +522,8 @@ const BlogList: React.FC<BlogListProps> = ({
 }) => {
     const [blogs, setBlogs] = useState<BlogPost[]>([]);
     const [loading, setLoading] = useState(true);
+    /** Đang hỏi máy chủ xem kho có bản mới không. */
+    const [checking, setChecking] = useState(true);
     const [searchQuery, setSearchQuery] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
     const questionSearch = useRef<HTMLInputElement>(null);
@@ -610,13 +614,19 @@ const BlogList: React.FC<BlogListProps> = ({
         let cancelled = false;
         const fetchBlogs = async () => {
             setLoading(true);
+            setChecking(true);
+            const show = (data: StudyLibrary) => { setBlogs(data.blogs); onLibraryLoaded(data); };
             try {
-                const data = await getStudyLibrary(isAdmin);
+                const data = await getStudyLibrary(isAdmin, newer => {
+                    if (cancelled) return;
+                    setChecking(false);
+                    if (newer) show(newer);
+                });
                 if (cancelled) return;
-                setBlogs(data.blogs);
-                onLibraryLoaded(data);
+                show(data);
             } catch (error) {
                 console.error('[Blog] Không tải được thư viện:', error);
+                if (!cancelled) setChecking(false);
             } finally {
                 if (!cancelled) setLoading(false);
             }
@@ -624,6 +634,8 @@ const BlogList: React.FC<BlogListProps> = ({
         void fetchBlogs();
         return () => { cancelled = true; };
     }, [getStudyLibrary, isAdmin, onLibraryLoaded]);
+    // Tải phần soạn đề cùng lúc với kho, không đợi kho về mới tải.
+    useEffect(() => { if (openMatrix) void loadStudioExam().catch(() => undefined); }, [openMatrix]);
 
     useEffect(() => {
         const t = setTimeout(() => setDebouncedSearch(searchQuery), 200);
@@ -845,7 +857,7 @@ const BlogList: React.FC<BlogListProps> = ({
 
     if (openMatrix) return loading ? <p className="p-6 text-sm text-stone-600" role="status">Đang tải kho câu hỏi…</p>
         : <React.Suspense fallback={<p className="p-6 text-sm text-stone-600">Đang mở phần soạn đề…</p>}>
-            <StudioExam candidates={matrixCandidates} />
+            <StudioExam candidates={matrixCandidates} checking={checking} />
         </React.Suspense>;
 
     if (canUseMatrix && showMatrix) return <>

@@ -108,24 +108,19 @@ const getBlogRecords = async (isAdmin: boolean): Promise<BlogRecord[]> => {
     try {
         const local: BlogRecord[] | undefined = await dbGet(cacheKey);
         const cached = local ?? await getCached();
-        if (isAdmin && local !== undefined) return local;
+        if (!isAdmin) return await fetchNewerReaderRecords(local !== undefined) ?? cached;
+        if (local !== undefined) return local;
 
         const fileId = await getBlogIndexFileId();
         if (!fileId) return cached;
-        if (!isAdmin && local !== undefined && fileId === await dbGet(BLOG_READER_FILE_ID)) return local;
-
         const records = await fetchBlogRecords(fileId);
-        if (isAdmin) {
-            // A local edit from another tab can land while the remote index loads.
-            let current = records;
-            await dbUpdate<BlogRecord[]>(cacheKey, local => {
-                current = local ?? records;
-                return current;
-            });
+        // A local edit from another tab can land while the remote index loads.
+        let current = records;
+        await dbUpdate<BlogRecord[]>(cacheKey, local => {
+            current = local ?? records;
             return current;
-        }
-        await dbSetBatch([[cacheKey, records], [BLOG_READER_FILE_ID, fileId]]);
-        return records;
+        });
+        return current;
     } catch (error) {
         console.warn('[Blog] Fetch thất bại, dùng cache local:', error);
         return getCached();
@@ -139,14 +134,42 @@ async function fetchBlogRecords(fileId: string): Promise<BlogRecord[]> {
     return records;
 }
 
-export const getStudyLibrary = async (isAdmin: boolean): Promise<StudyLibrary> => {
-    const records = await getBlogRecords(isAdmin);
-    const blogs = records.filter(isBlogPost);
-    if (isAdmin) cacheLocalBlogImages(blogs);
+/** Hỏi máy chủ rồi tải kho mới cho người xem. Kho trên máy đang là bản mới nhất, hoặc không hỏi được mã, thì trả về undefined. */
+async function fetchNewerReaderRecords(hasLocal: boolean): Promise<BlogRecord[] | undefined> {
+    const fileId = await getBlogIndexFileId();
+    if (!fileId || (hasLocal && fileId === await dbGet(BLOG_READER_FILE_ID))) return undefined;
+    const records = await fetchBlogRecords(fileId);
+    await dbSetBatch([[BLOG_READER_KEY, records], [BLOG_READER_FILE_ID, fileId]]);
+    return records;
+}
+
+function toLibrary(records: BlogRecord[], isAdmin: boolean): StudyLibrary {
     return {
-        blogs: blogs.filter(blog => isAdmin || blog.is_published).map(plainBlog),
+        blogs: records.filter(isBlogPost).filter(blog => isAdmin || blog.is_published).map(plainBlog),
         lessons: records.filter(isStudyLesson),
     };
+}
+
+/**
+ * Có `onChecked` thì người xem nhận ngay kho đang có trên máy, máy chủ được hỏi ở nền. `onChecked` chạy đúng một lần
+ * khi hỏi xong, kèm kho mới nếu có; mạng lỗi thì vẫn dùng kho trên máy.
+ */
+export const getStudyLibrary = async (isAdmin: boolean, onChecked?: (newer?: StudyLibrary) => void): Promise<StudyLibrary> => {
+    if (!isAdmin && onChecked) {
+        const local: BlogRecord[] | undefined = await dbGet(BLOG_READER_KEY).catch(() => undefined);
+        const library = local && toLibrary(local, false);
+        if (library?.blogs.length) {
+            void fetchNewerReaderRecords(true).then(records => onChecked(records && toLibrary(records, false)), error => {
+                console.warn('[Blog] Chưa kiểm được kho mới, dùng kho trên máy:', error);
+                onChecked();
+            });
+            return library;
+        }
+    }
+    const records = await getBlogRecords(isAdmin);
+    if (isAdmin) cacheLocalBlogImages(records.filter(isBlogPost));
+    onChecked?.();
+    return toLibrary(records, isAdmin);
 };
 
 export const getBlogs = async (isAdmin: boolean): Promise<BlogPost[]> =>

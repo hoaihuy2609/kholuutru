@@ -51,13 +51,23 @@ function store(state: Saved, past: Step[]) {
 }
 
 /** Soạn đề trên một trang: bảng số câu và điểm, ma trận ở bên trái, đề hoặc bản đặc tả ở bên phải. */
-export default function StudioExam({ candidates }: { candidates: readonly BankEntry[] }) {
-    const bank = useMemo(() => loadBank(candidates), [candidates]);
+export default function StudioExam({ candidates, checking }: { candidates: readonly BankEntry[]; /** Đang hỏi máy chủ xem kho có bản mới không. */ checking: boolean }) {
+    const newest = useMemo(() => loadBank(candidates), [candidates]);
+    const [{ bank, edition }, setShown] = useState({ bank: newest, edition: 0 });
+    // Trang mở bằng kho trên máy, kho mới về sau. Giáo viên đã bấm, gõ hay cuộn thì giữ kho đang dùng tới lần mở sau, không đổi ngang lúc đang soạn.
+    const touched = useRef(false);
+    useEffect(() => {
+        const touch = () => { touched.current = true; }, events = ['pointerdown', 'keydown', 'wheel', 'touchstart'] as const;
+        events.forEach(name => window.addEventListener(name, touch, { capture: true, passive: true }));
+        return () => events.forEach(name => window.removeEventListener(name, touch, { capture: true }));
+    }, []);
+    useEffect(() => { setShown(current => current.bank === newest || (touched.current && current.bank.list.length) ? current : { bank: newest, edition: current.edition + 1 }); }, [newest]);
+    if (!bank.list.length && checking) return <p className="p-6 text-sm text-stone-600" role="status">Đang tải kho câu hỏi…</p>;
     // Không có kho thì không mở phần soạn: bản nháp đang lưu sẽ bị coi là toàn câu đã mất.
     if (!bank.list.length) return <div className="mx-auto max-w-md space-y-3 py-16 text-center text-stone-900">
         <p className="text-lg font-bold">Chưa tải được kho câu hỏi</p><p className="text-sm text-stone-700">Kiểm tra mạng rồi tải lại trang. Đề đang soạn dở vẫn còn trên máy này.</p>
         <button type="button" className={primary} onClick={() => window.location.reload()}>Tải lại trang</button></div>;
-    return <Builder bank={bank} />;
+    return <Builder key={edition} bank={bank} />;
 }
 
 function useMedia(query: string) {
