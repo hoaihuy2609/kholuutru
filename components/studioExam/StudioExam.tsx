@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Atom, Download, FileText, LayoutGrid, Undo2 } from 'lucide-react';
+import { ArrowLeft, Download, FileText, LayoutGrid } from 'lucide-react';
 import 'katex/dist/katex.min.css';
 import '../../src/fonts/latin-modern/latin-modern.css';
 import { DEFAULT_EXAM_STYLE, type ExamStyleConfig } from '../../src/services/examLatexService';
@@ -36,7 +36,7 @@ function load(bank: Bank): { saved: Saved; lost: number } | undefined {
     } catch { return undefined; }
 }
 type Past = Pick<Saved, 'chosen' | 'wanted' | 'points' | 'outcomes' | 'marks' | 'lessons' | 'scale'>;
-/** Một bước đã làm: trạng thái trước đó và câu mô tả, hiện khi rê chuột vào nút Hoàn tác và đọc cho trình đọc màn hình. */
+/** Một bước đã làm: trạng thái trước đó và câu mô tả. */
 type Step = Past & { text: string };
 
 /** Các bước hoàn tác cũng được nhớ, tải lại trang vẫn lùi được. */
@@ -121,7 +121,7 @@ function Builder({ bank, onExit, onOther }: { bank: Bank; onExit: () => void; on
     /** Câu đang đọc trong tờ đề, để đổi qua lại giữa hai trang thì đề vẫn nằm ở câu đó. Còn ở đầu đề thì không có. */
     const reading = (frame: HTMLElement | null) => {
         const questions = [...frame?.querySelector('[role="document"]')?.shadowRoot?.querySelectorAll<HTMLElement>('.exam-question') ?? []];
-        const at = questions.findIndex(question => question.getBoundingClientRect().bottom > 140);
+        const at = questions.findIndex(question => question.getBoundingClientRect().bottom > 66);
         return at > 0 ? [questions[at].dataset.questionId!] : [];
     };
     const say = (text: string) => setToast({ text, at: ++clock.current });
@@ -136,7 +136,22 @@ function Builder({ bank, onExit, onOther }: { bank: Bank; onExit: () => void; on
         patch({ ...value, marks: kept, wanted: next.wanted, points: next.points });
     };
     const last = past[past.length - 1];
-    const undo = () => { if (!last) return; const { text: _, ...before } = last; setPast(past.slice(0, -1)); patch(before); setToast(undefined); setImage(undefined); };
+    const undo = () => { if (!last) return; const { text: _, ...before } = last; setPast(past.slice(0, -1)); patch(before); say('Đã lùi lại một bước.'); setImage(undefined); };
+    // Không có nút trên thanh, chỉ nhận Ctrl+Z. Đang gõ trong ô nào thì để trình duyệt tự lùi chữ trong ô đó.
+    const undoing = useRef(undo);
+    undoing.current = undo;
+    useEffect(() => {
+        const key = (event: KeyboardEvent) => {
+            if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'z') return;
+            const target = event.composedPath()[0];
+            if (target instanceof HTMLElement && (target.isContentEditable || target.matches('input:not([type=checkbox]), textarea, select'))) return;
+            if (document.querySelector('dialog[open]')) return;
+            event.preventDefault();
+            undoing.current();
+        };
+        addEventListener('keydown', key);
+        return () => removeEventListener('keydown', key);
+    }, []);
     const nameOf = (id: string) => 'câu ' + exam.numbers.get(id) + ' phần ' + typeOf(bank.byId.get(id)!.item.type).part;
     const withLessons = (ids: readonly string[]) => ALL.filter(id => lessons.includes(id) || ids.some(item => bank.byId.get(item)!.lesson === id));
 
@@ -269,15 +284,14 @@ function Builder({ bank, onExit, onOther }: { bank: Bank; onExit: () => void; on
       <style>{STUDIO_CSS}</style>
       <header className="top">
         <div className="nav">
-          <div className="brand">
-            <h1><span className="logo"><Atom size={22} strokeWidth={1.85}/></span>PhysiVault</h1>
-            <span className="trial">Bản mới ver 2</span>
+          <h1 className="sr-only">Soạn đề kiểm tra</h1>
+          {/* Màn hình rộng: đường về hai bản kia nằm trong Tùy chỉnh thêm, thanh này chỉ còn thẻ và nút của trang đang mở. */}
+          {!roomy && <div className="brand">
             <button type="button" className="back" title="Đề đang soạn ở đây vẫn được giữ" onClick={onExit}><ArrowLeft size={16}/>Về bản cũ</button>
             <button type="button" className="other" title="Mở đề đang soạn bằng bản mới để so sánh" onClick={compare}>Về bản mới</button>
-          </div>
+          </div>}
           {roomy && <div ref={setBar} className="mode" />}
           <div className="files">
-            <button className="undo" disabled={!last} title={last && 'Hoàn tác: '+last.text} onClick={undo}><Undo2 size={17}/>Hoàn tác</button>
             <button className="download" disabled={!exam.items.length} onClick={()=>setOpen('tai')}><Download size={17}/>Tải về</button>
           </div>
         </div>
@@ -285,7 +299,7 @@ function Builder({ bank, onExit, onOther }: { bank: Bank; onExit: () => void; on
       </header>
       <div className={'work' + (beside ? ' withExam' : '')}>
         <div hidden={beside} className={'side '+ (pane==='matran'?'':'hideSmall')}>
-                <MatrixPane bank={bank} exam={exam} chosen={chosen} lessons={lessons} onLesson={setLesson} sel={activeSel} onSelect={selectCell} wanted={wanted} auto={auto} setAuto={value => { patch({ auto: value }); if (value) { const next = balancePlan(plan, undefined, scale, mixed); if (next.wanted !== wanted) setPlan(next); } }} onPlan={setPlan} onCell={setCell} onQuestion={goQuestion}
+                <MatrixPane onExit={roomy ? onExit : undefined} onOther={compare} bank={bank} exam={exam} chosen={chosen} lessons={lessons} onLesson={setLesson} sel={activeSel} onSelect={selectCell} wanted={wanted} auto={auto} setAuto={value => { patch({ auto: value }); if (value) { const next = balancePlan(plan, undefined, scale, mixed); if (next.wanted !== wanted) setPlan(next); } }} onPlan={setPlan} onCell={setCell} onQuestion={goQuestion}
                     onAdd={cell => setPicking({ mode: 'add', type: colOf(cell.col).type, lesson: cell.lesson, col: cell.col })} points={points} scale={scale}
                     ratioOn={ratioOn} setRatioOn={value => patch({ ratioOn: value })} ratio={ratio} setRatio={value => patch({ ratio: value })}
                     onMake={make} onFrame={() => { patch({ ratio: FRAME.ratio, ratioOn: true }); setConfig({ duration: FRAME.duration }); change({ wanted: FRAME.wanted, points: FRAME.points, scale: 10, marks: {} }, 'Bảng điểm đã về khung mẫu, ma trận giữ nguyên.'); }} onEmpty={() => { change({ chosen: [] }, 'Đã xóa hết câu trong ma trận.'); setSel(undefined); }} />
@@ -293,11 +307,11 @@ function Builder({ bank, onExit, onOther }: { bank: Bank; onExit: () => void; on
             <div ref={desk} className={'desk '+ (pane==='de'?'':'hideSmall')}>
                 <ExamPane {...sheet} bar={bar} view={view} visible={wide || pane === 'de'} beside={beside} />
             </div>
-        {beside && <aside ref={aside} className="side beside" aria-label="Đề kiểm tra, nằm cạnh bản đặc tả"><ExamPane {...sheet} bar={null} view="de" visible compact closeLabel={wide ? 'Về ma trận' : 'Đóng đề'} /></aside>}
+        {beside && <aside ref={aside} className="side beside" aria-label="Đề kiểm tra, nằm cạnh bản đặc tả"><ExamPane {...sheet} bar={null} view="de" visible compact closeLabel={wide ? undefined : 'Đóng đề'} /></aside>}
         </div>
         {picking && <BankDrawer key={JSON.stringify(picking)} bank={bank} picking={picking} chosen={chosen} outcomes={outcomes} onUse={use} onClose={() => setPicking(undefined)}
             title={picking.mode === 'swap' ? 'Chọn câu thay cho ' + nameOf(picking.id) : 'Thêm câu ' + typeOf(picking.type).name} />}
-        {open === 'tai' && <DownloadDialog exam={exam} scale={scale} missing={TYPES.reduce((sum, { type }) => sum + Math.max(0, wanted[type] - inType(chosen, type)), 0)} extraCount={TYPES.reduce((sum, { type }) => sum + Math.max(0, inType(chosen, type) - wanted[type]), 0)} config={config} shown={shown} setConfig={setConfig} extra={extra} setExtra={value => setState(previous => ({ ...previous, extra: { ...previous.extra, ...value } }))}
+        {open === 'tai' && <DownloadDialog bare largeSpec exam={exam} scale={scale} missing={TYPES.reduce((sum, { type }) => sum + Math.max(0, wanted[type] - inType(chosen, type)), 0)} extraCount={TYPES.reduce((sum, { type }) => sum + Math.max(0, inType(chosen, type) - wanted[type]), 0)} config={config} shown={shown} setConfig={setConfig} extra={extra} setExtra={value => setState(previous => ({ ...previous, extra: { ...previous.extra, ...value } }))}
             mix={mix} setMix={value => setState(previous => ({ ...previous, mix: { ...previous.mix, ...value } }))} onClose={() => setOpen('')} />}
         {open === 'dau' && <HeaderForm config={config} setConfig={setConfig} onClose={() => setOpen('')} />}
         <div className="pointer-events-none fixed inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2 px-4" aria-live="polite">
@@ -330,7 +344,7 @@ const STUDIO_CSS = `
         --purple: #5146d8;
         --dark: #4037bf;
         --sv: #efefff;
-        --top: 66px;
+        --top: 48px;
         --rail: clamp(462px,34vw,560px);
         --pad: 24px;
         --gap: clamp(22px,3vw,54px);
@@ -360,7 +374,6 @@ const STUDIO_CSS = `
     :where(.studio) .top { position: sticky; top: 0; background: #fff; border-bottom: 1px solid var(--line); z-index: 30; }
     :where(.studio) .nav,
     :where(.studio) .brand,
-    :where(.studio) .brand h1,
     :where(.studio) .files,
     :where(.studio) .nav button,
     :where(.studio) .switcher,
@@ -384,27 +397,8 @@ const STUDIO_CSS = `
         display: flex;
         align-items: center;
     }
-    :where(.studio) .nav { height: calc(var(--top) - 1px); padding: 0 26px; justify-content: space-between; position: relative; }
-    :where(.studio) .brand { gap: 13px; }
-    :where(.studio) .brand h1 { gap: 10px; font-size: 20px; font-weight: 735; letter-spacing: -.9px; color: #1d233b; }
-    :where(.studio) .logo {
-        display: grid;
-        place-items: center;
-        width: 34px;
-        height: 34px;
-        background: linear-gradient(140deg,#7669f9,#4d42d3 80%);
-        border-radius: 10px;
-        color: #fff;
-        box-shadow: inset 0 1px 3px #ffffff50,0 2px 4px #504bd322;
-    }
-    :where(.studio) .trial {
-        border-radius: 5px;
-        padding: 4px 8px;
-        background: #f0f0fd;
-        color: #564cb7;
-        font-size: 11px;
-        font-weight: 570;
-    }
+    :where(.studio) .nav { height: calc(var(--top) - 1px); padding: 0 16px; gap: 10px; justify-content: space-between; }
+    :where(.studio) .brand { gap: 10px; flex-shrink: 0; }
     :where(.studio) .nav button,
     :where(.studio) .context button {
         color: var(--sub);
@@ -417,19 +411,20 @@ const STUDIO_CSS = `
         border-radius: 8px;
         white-space: nowrap;
     }
-    :where(.studio) .brand .back { position: relative; margin-left: 10px; }
-    :where(.studio) .back:before { content: ''; position: absolute; height: 19px; left: -10px; width: 1px; background: var(--line); }
-    :where(.studio) .nav .back:hover, :where(.studio) .nav .other:hover, :where(.studio) .undo:not(:disabled):hover { background: var(--quiet); color: var(--ink); }
-    :where(.studio) .mode { position: absolute; left: 50%; transform: translateX(-50%); }
-    :where(.studio) .switcher { gap: 14px; }
+    :where(.studio) .nav .back:hover, :where(.studio) .nav .other:hover { background: var(--quiet); color: var(--ink); }
+    :where(.studio) .mode { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    :where(.studio) .tools { display: flex; align-items: center; gap: 2px; }
+    :where(.studio) .tools button { padding: 0 10px; gap: 7px; }
+    :where(.studio) .tools button:hover, :where(.studio) .tools button[aria-pressed=true] { background: var(--sv); color: var(--purple); }
+    :where(.studio) .switcher { gap: 4px; }
     :where(.studio) .switcher button[role] {
         position: relative;
         background: transparent;
         border-radius: 0;
         height: calc(var(--top) - 1px);
-        font-size: 14px;
-        gap: 9px;
-        padding: 0 15px;
+        font-size: 13.5px;
+        gap: 7px;
+        padding: 0 11px;
         color: #576279;
     }
     :where(.studio) .switcher button[aria-selected=true],
@@ -448,14 +443,14 @@ const STUDIO_CSS = `
         height: 3px;
         border-radius: 4px 4px 0 0;
     }
-    :where(.studio) .switcher svg { width: 17px; height: 17px; }
-    :where(.studio) .files { gap: 18px; }
+    :where(.studio) .switcher svg { width: 16px; height: 16px; }
+    :where(.studio) .files { gap: 8px; flex-shrink: 0; }
     :where(.studio) .nav .download {
         background: var(--purple);
         color: #fff;
-        font-size: 14px;
-        height: 38px;
-        padding: 0 20px;
+        font-size: 13px;
+        height: 32px;
+        padding: 0 14px;
         font-weight: 600;
         box-shadow: 0 2px 4px #3d39b622,inset 0 1px 2px #8782f9;
     }
@@ -478,7 +473,6 @@ const STUDIO_CSS = `
     @media (min-width: 900px) {
         .studio .withExam { grid-template-columns: minmax(0,55fr) minmax(0,45fr); }
         .studio .withExam .desk { padding-inline: 16px; height: calc(100dvh - var(--top)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #c3c9d8 transparent; }
-        .studio .withExam .context { top: 0; }
         .studio .side.beside { border-right: 0; border-left: 1px solid #cdd3e2; }
     }
     .studio .side.beside { padding: 0 14px 28px; background: var(--canvas); overflow-anchor: auto; }
@@ -729,9 +723,18 @@ const STUDIO_CSS = `
         :where(.studio) .secTitle { margin-bottom: 6px; }
         :where(.studio) .sum { padding-top: 7px; margin-top: 5px; }
     }
-    /* Đầu trang có thêm nút sang bản mới: màn hẹp thì bỏ bớt chữ để không đè lên hai thẻ ở giữa. */
-    @media (max-width: 1359px) { :where(.studio) .trial { display: none; } }
-    @media (min-width: 900px) and (max-width: 1020px) { :where(.studio) .brand h1 { font-size: 0 !important; gap: 0; } }
+    /* Đề và đặc tả nằm sát thanh đầu trang, chỉ chừa một khe nhỏ. */
+    @media (min-width: 900px) {
+        :where(.studio) .paperArea { padding-top: 12px; }
+        :where(.studio) .paperArea>p { margin-bottom: 8px; font-size: 12.5px; }
+        .studio .side.beside { padding-top: 12px; }
+        .studio dialog>div:has(>.space-y-4) { padding: 16px; }
+    }
+    /* Laptop nhỏ: các nút của đề chỉ còn hình, rê chuột vào thì hiện tên. */
+    @media (min-width: 900px) and (max-width: 1219px) {
+        .studio .tools button span { display: none; }
+        .studio .tools button { padding: 0 9px; }
+    }
     @media (max-width: 1220px) {
         :where(.studio) .nav { padding-inline: 18px; }
         :where(.studio) .desk { padding-inline: 18px; }
@@ -745,12 +748,8 @@ const STUDIO_CSS = `
     }
     @media (min-width: 900px) and (max-width: 1099px) {
         .studio { --rail: 427px; --pad: 14px; }
-        :where(.studio) .context { height: auto; flex-wrap: wrap; justify-content: center; padding: 8px 0; gap: 1px; }
-        :where(.studio) .context button { font-size: 11px; gap: 4px; padding: 0 5px; }
-        :where(.studio) .context button:first-child { margin-right: 0; }
         :where(.studio) .matrix thead th { font-size: 11px; }
         :where(.studio) .nav button { font-size: 12px; padding: 0 7px; }
-        :where(.studio) .brand h1 { font-size: 17px; }
     }
     @media (max-width: 899px) {
         .studio { --top: 100px; }
@@ -759,8 +758,6 @@ const STUDIO_CSS = `
         :where(.studio) .phoneTabs button[aria-selected=true] { border-color: var(--purple); color: var(--purple); }
         :where(.studio) .nav { height: 55px; }
         :where(.studio) .nav .download { height: 33px; padding: 0 12px; }
-        :where(.studio) .brand h1 { font-size: 17px; }
-        :where(.studio) .logo { width: 28px; height: 28px; }
         :where(.studio) .work { display: block; }
         :where(.studio) .side { height: auto; position: static; overflow: visible; }
         :where(.studio) .desk { padding: 8px 12px 20px; }
@@ -775,9 +772,6 @@ const STUDIO_CSS = `
         :where(.studio) .nav { padding: 0 9px; }
         :where(.studio) .nav button { font-size: 11px; gap: 5px; padding: 0 4px; }
         :where(.studio) .nav .download { font-size: 12px; }
-        :where(.studio) .brand h1 { font-size: 0; gap: 0; }
-        :where(.studio) .brand .back { margin-left: 4px; }
-        :where(.studio) .back:before { display: none; }
         :where(.studio) .context button { font-size: 11px; height: 30px; }
         :where(.studio) .matrix table col:first-child { width: 27%; }
         :where(.studio) .matrix [data-lesson] label { padding: 5px; gap: 5px; }

@@ -31,14 +31,29 @@ export interface MatrixExportHtmlOptions {
     editable?: boolean;
     /** Khóa câu/ý đã được giáo viên sửa YCCĐ tay (đánh dấu trên màn hình). */
     edited?: ReadonlySet<string>;
+    /** Chữ trong bảng 12,5pt thay cho 10,5pt; các cột chỉ có số hẹp lại nhường chỗ cho chữ. */
+    large?: boolean;
 }
+
+/** Cỡ chữ và bề rộng cột của bản chữ lớn. Bề rộng tính bằng %, dùng cho cả bản in lẫn khung xem trước. */
+const largeCss = (types: number) => {
+    const count = [12, 8, 6.5, 5.3][types - 1] ?? 5.3;
+    return `
+        body { font-size: 12.5pt; } table { font-size: 12.5pt; } h2 { font-size: 13.5pt; }
+        th, td { padding: 1.1mm .5mm; } th.left, td.left, td.outcome { padding: 1.1mm 1.2mm; }
+        .blueprint thead tr:last-child th { padding: 1.1mm 0; }
+        .blueprint col:nth-child(2) { width: 10% !important; } .blueprint col:nth-child(3) { width: 20% !important; } .blueprint col:last-child { width: 5% !important; }
+        .specification col { width: ${count}% !important; } .specification col:first-child { width: 4% !important; }
+        .specification col:nth-child(2) { width: 12% !important; } .specification col:nth-child(3) { width: ${84 - 2 * types * count}% !important; }
+        .note, .parts-note { font-size: 11pt; } .competency-summary h3 { font-size: 12.5pt; } .codes dl { grid-template-columns: 9.5mm 1fr; }`;
+};
 
 /** Tên bài trong ô hẹp: cụm ngắn như "Năng lượng." không bị xuống dòng giữa chừng. */
 const topicName = (name: string) => name.includes('$') || name.includes('\\') ? text(name)
     : name.split(/(?<=\.) /).map(part => part.length <= 16 ? `<span class="whole">${text(part)}</span>` : text(part)).join(' ');
 
 export function matrixExportHtml(document: MatrixExportDocument, draft = false, options: MatrixExportHtmlOptions = {}) {
-    const { editable = false, edited } = options;
+    const { editable = false, edited, large = false } = options;
     const { settings, formats, topics, units } = document;
     const hasStatements = formats.some(format => hasParts(format.type));
     const blueprintRows: string[] = [];
@@ -209,7 +224,7 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
         .specification-section { break-before: page; }
         .specification + .specification { break-before: page; }
         .katex { font-size: 1em; } .katex-display { margin: 1mm 0; }
-        @media screen { body { width: 297mm; min-height: 210mm; padding: 12mm 10mm 14mm; } .specification-section { margin-top: 12mm; border-top: 1px dashed #aaa; padding-top: 3mm; } }
+        @media screen { body { width: 297mm; min-height: 210mm; padding: 12mm 10mm 14mm; } .specification-section { margin-top: 12mm; border-top: 1px dashed #aaa; padding-top: 3mm; } }${large ? largeCss(formats.length) : ''}
         ${editable ? `@media screen {
             .outcome[contenteditable] { cursor: text; outline: 1px dashed #d6b37a; outline-offset: -2px; }
             .outcome[contenteditable]:hover { background: #fffbeb; }

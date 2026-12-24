@@ -1,6 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { Columns2, Eye, EyeOff, FileText, Plus, Table2, Shuffle, FilePenLine, X } from 'lucide-react';
+import { Columns2, Eye, EyeOff, FileText, Plus, Table2, Shuffle, FilePenLine, RotateCcw, X } from 'lucide-react';
 import type { ExamStyleConfig } from '../../src/services/examLatexService';
 import { matrixExportHtml } from '../../src/utils/matrixExportPrint';
 import { answerOf } from '../../src/utils/examShuffle';
@@ -55,6 +55,9 @@ tr.edited>.outcome{box-shadow:inset 4px 0 0 #d97706}.ref{cursor:pointer;text-dec
 }`;
 
 export interface Flash { ids: string[]; at: number; act?: string; scroll?: boolean }
+
+/** Màn hình hẹp: hàng nút nằm ngay trên đề nên phần bị che ở đầu trang cao hơn. */
+const narrow = () => matchMedia('(max-width: 899px)').matches;
 
 export function ExamPane({ bar, selectedImage, bank, exam, config, partPoints, view, setView, sel, onSelect, flash, showAnswers, setShowAnswers, outcomes, marks, onPick, onRemove, onAdd, onImage, onHeader, onTwin, onOutcome, onJump, hasEdits, onClearEdits, onMark, onSay, most, visible, beside = false, compact = false, closeLabel, onBeside }: {
     /** Chỗ trên thanh đầu trang để đặt hàng nút của đề; không có thì hàng nút nằm ngay trên đề. */
@@ -300,38 +303,42 @@ export function ExamPane({ bar, selectedImage, bank, exam, config, partPoints, v
         if (flash.act) { blocks.forEach(block => block.classList.add('moi')); if (flash.act !== 'new') blocks[0].querySelector<HTMLElement>(`[data-act="${flash.act}"]`)?.focus({ preventScroll: true }); }
         const frame = area();
         // Đề nằm cạnh bản đặc tả: chỉ cuộn khung của đề, đưa câu lên đầu khung; bản đặc tả đứng yên.
-        if (flash.scroll && frame instanceof HTMLElement) frame.scrollBy({ top: blocks[0].getBoundingClientRect().top - frame.getBoundingClientRect().top - 64, behavior: 'instant' });
+        if (flash.scroll && frame instanceof HTMLElement) frame.scrollBy({ top: blocks[0].getBoundingClientRect().top - frame.getBoundingClientRect().top - (narrow() ? 64 : 12), behavior: 'instant' });
         // Từ bản đặc tả về: đặt câu ngay dưới hàng nút, không theo lề đã phóng to của tờ đề.
-        else if (flash.scroll && turned) window.scrollBy({ top: blocks[0].getBoundingClientRect().top - 132, behavior: 'instant' });
+        else if (flash.scroll && turned) window.scrollBy({ top: blocks[0].getBoundingClientRect().top - (narrow() ? 132 : 60), behavior: 'instant' });
         else if (flash.scroll) blocks[0].scrollIntoView({ block: blocks[0].getBoundingClientRect().height > innerHeight * 0.6 ? 'start' : 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     }, [flash.at, visible, view, html]);
 
     // Hàng nút ở thanh đầu trang bấm được cả khi đang ở giữa đề: đổi trang thì về đầu trang, mở đáp án thì câu đang xem đứng yên.
     const openView = (key: View) => { if (key === view) return; setView(key); window.scrollTo({ top: 0, behavior: 'instant' }); };
     const toggleAnswers = () => {
-        const block = [...pageRef.current?.querySelectorAll<HTMLElement>('.exam-question') ?? []].find(element => element.getBoundingClientRect().bottom > 135);
+        const block = [...pageRef.current?.querySelectorAll<HTMLElement>('.exam-question') ?? []].find(element => element.getBoundingClientRect().bottom > (narrow() ? 135 : 62));
         if (block) back.current = { key: '', id: block.dataset.questionId!, top: block.getBoundingClientRect().top };
         flipped.current.clear();
         setShowAnswers(!showAnswers);
     };
     const tab = (key: View, label: string, Icon: typeof FileText) => <button type="button" role="tab" aria-selected={view === key} onClick={() => openView(key)}
         className={'inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-md px-3 text-sm font-semibold ' + (view === key ? 'bg-stone-800 text-white' : 'text-stone-700 hover:bg-stone-100')}><Icon aria-hidden="true" className="size-4" />{label}</button>;
-    const tabs = <div role="tablist" aria-label="Xem đề hoặc bản đặc tả" className="switcher">{tab('de','Đề kiểm tra',FileText)}{tab('dacta','Bản đặc tả',Table2)}</div>;
+    const tabs = <div role="tablist" aria-label="Xem đề hoặc bản đặc tả" className="switcher">{tab('de', bar ? 'Ma trận và đề' : 'Đề kiểm tra', FileText)}{tab('dacta','Bản đặc tả',Table2)}</div>;
     const sheet = <Paper css={TOOL_CSS + studioPaper} html={html} natural={794} least={1} decorate={decorate} stamp={stamp} label="Đề kiểm tra" />;
     if (compact) return <>
-        <div className="besideBar"><h2>Đề kiểm tra</h2><button type="button" onClick={() => onBeside(false)}><X aria-hidden="true" size={16} />{closeLabel}</button></div>
+        {closeLabel && <div className="besideBar"><h2>Đề kiểm tra</h2><button type="button" onClick={() => onBeside(false)}><X aria-hidden="true" size={16} />{closeLabel}</button></div>}
         {sheet}
     </>;
+    // Chỉ có ở bản đặc tả, là nơi chỉnh chữ của cả bộ; trang tải về cũng sửa được.
+    const header = view === 'dacta' && <button type="button" onClick={onHeader} aria-label="Sửa đầu đề" title="Sửa đầu đề: tên trường, mã đề, môn thi, thời gian"><FilePenLine size={16}/><span>Sửa đầu đề</span></button>;
+    const answers = showAnswers ? 'Ẩn hết đáp án' : 'Hiện hết đáp án';
+    const tools = view === 'de' && items.length > 0 && <>
+        <button type="button" aria-pressed={showAnswers} aria-label={answers} title={answers} onClick={toggleAnswers}>{showAnswers?<EyeOff size={16}/>:<Eye size={16}/>}<span>{answers}</span></button>
+        <button type="button" aria-label="Đề khác, cùng ma trận" title="Đề khác, cùng ma trận: thay câu hỏi, giữ nguyên ma trận" onClick={onTwin}><Shuffle size={16}/><span>Đề khác, cùng ma trận</span></button>
+    </>;
+    const undoEdits = view === 'dacta' && items.length > 0 && hasEdits && <button type="button" aria-label="Bỏ các chỗ đã sửa tay" title="Bỏ các chỗ đã sửa tay: trả yêu cầu cần đạt về như cũ" onClick={onClearEdits}><RotateCcw size={16}/><span>Bỏ các chỗ đã sửa tay</span></button>;
     return <div className="paperArea">
-        {bar?createPortal(tabs,bar):tabs}
-        <div className="context">
-          <button onClick={onHeader} title="Tên trường, mã đề, môn thi, thời gian"><FilePenLine size={16}/>Sửa đầu đề</button>
-          {view==='de' && items.length>0 && <>
-            <button aria-pressed={showAnswers} onClick={toggleAnswers}>{showAnswers?<EyeOff size={16}/>:<Eye size={16}/>}{showAnswers?'Ẩn hết đáp án':'Hiện hết đáp án'}</button>
-            <button title="Thay câu hỏi và giữ nguyên ma trận" onClick={onTwin}><Shuffle size={16}/>Đề khác, cùng ma trận</button>
-          </>}
+        {/* Màn hình rộng: thẻ và nút của đề nằm chung trên thanh đầu trang. */}
+        {bar ? createPortal(<>{tabs}{(tools || header) && <div className="tools">{tools}{undoEdits}{header}</div>}</>, bar) : <>{tabs}{(tools || header) && <div className="context">
+          {header}{tools}
           {view==='dacta' && items.length>0 && !beside && <button title="Mở đề cạnh bản đặc tả" onClick={() => onBeside(true)}><Columns2 size={16}/>Xem kèm đề</button>}
-        </div>
+        </div>}</>}
         {view === 'de' && <>
             {items.length ? sheet
                 : <div className={card + ' emptyExam px-6 py-12 text-center'}><p className="text-lg font-bold">Đề chưa có câu nào</p><p className="mx-auto mt-1 max-w-md text-sm text-stone-700">Gõ số câu vào từng ô của ma trận, web lấy câu đúng bài và đúng mức của ô đó. Muốn tự chọn từng câu thì dùng các nút dưới đây.</p></div>}
@@ -339,15 +346,40 @@ export function ExamPane({ bar, selectedImage, bank, exam, config, partPoints, v
                 {TYPES.map(({ type, name }) => <button key={type} type="button" className={button} onClick={() => onAdd(type)}><Plus aria-hidden="true" className="size-4" />{name}</button>)}</div>
         </>}
         {view === 'dacta' && (items.length ? <>
-            <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-stone-700">Web tự lập theo đề. Bấm vào ô yêu cầu cần đạt để sửa chữ; bấm mã C1, C2… để xem câu đó ngay bên cạnh.
-                {hasEdits && <button type="button" className="font-semibold text-amber-900 underline underline-offset-2" onClick={onClearEdits}>Bỏ các chỗ đã sửa tay</button>}</p>
-            <SpecPaper exam={exam} active={beside ? sel?.id : undefined} onOutcome={onOutcome} onJump={onJump} /></>
+            {!bar && <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-stone-700">Bấm ô yêu cầu cần đạt để sửa chữ, bấm mã C1, C2… để xem câu đó.
+                {hasEdits && <button type="button" className="font-semibold text-amber-900 underline underline-offset-2" onClick={onClearEdits}>Bỏ các chỗ đã sửa tay</button>}</p>}
+            <SpecPaper exam={exam} active={beside ? sel?.id : undefined} large={!!bar} onOutcome={onOutcome} onJump={onJump} /></>
             : <p className={card + ' p-6 text-sm text-stone-700'}>Chưa có câu nào nên chưa lập được bản đặc tả.</p>)}
     </div>;
 }
 
-function SpecPaper({ exam, active, onOutcome, onJump }: { exam: Exam; /** Câu đang xem ở tờ đề bên cạnh: mã của câu sáng lên trong bảng. */ active?: string; onOutcome: (keys: string[], text: string) => void; onJump: (id: string) => void }) {
+/** Cỡ chữ của bảng trong bản in, và cỡ muốn có trên màn hình: bằng chữ của tờ đề bên cạnh (px). */
+const PRINT_TEXT = 14, SCREEN_TEXT = 16.6;
+/** Bề rộng tờ đặc tả trên máy tính, trước khi phóng. Hẹp hơn mức nhỏ nhất thì các cột số bị ngắt giữa chữ. */
+const specWidth = (room: number) => Math.round(Math.min(1000, Math.max(690, room * PRINT_TEXT / SCREEN_TEXT)));
+/** Bản đặc tả trên máy tính: lề hẹp hơn bản in, các cột chỉ có số thu lại, để cả bảng phóng to được cho dễ đọc. Bản in không đổi. */
+const largeSpec = (width: number, types: number) => {
+    const table = width - 20, wide = Math.max(0, table - 670);
+    const level = Math.min(58, (table - 222 - wide * .5) / (types * 3 + 3)), count = Math.min(60, (296 + wide * .3) / (types * 2));
+    return `.page{width:${width}px!important;min-width:0!important;padding:16px 10px 24px!important}
+th,td{padding:4px 1px!important}th.left,td.left,td.outcome{padding:4px 4px!important}
+.blueprint thead tr:last-child th{padding:4px 0!important;font-size:12px;letter-spacing:-.1px}.specification thead tr:last-child th{padding:4px 0!important;font-size:12px;letter-spacing:-.1px}
+.blueprint tbody:not(.totals) th.left{font-size:13.5px}
+.blueprint col{width:${level}px!important}.blueprint col:first-child{width:22px!important}.blueprint col:nth-child(2){width:${60 + wide * .1}px!important}.blueprint col:nth-child(3){width:auto!important}.blueprint col:last-child{width:36px!important}
+.specification col{width:${count}px!important}.specification col:first-child{width:30px!important}.specification col:nth-child(2){width:${76 + wide * .15}px!important}.specification col:nth-child(3){width:auto!important}`;
+};
+
+function SpecPaper({ exam, active, large, onOutcome, onJump }: { exam: Exam; /** Phóng to cho dễ đọc (máy tính). */ large: boolean; /** Câu đang xem ở tờ đề bên cạnh: mã của câu sáng lên trong bảng. */ active?: string; onOutcome: (keys: string[], text: string) => void; onJump: (id: string) => void }) {
     const parts = useMemo(() => specParts(matrixExportHtml(exam.doc, false, { editable: true, edited: exam.editedKeys })), [exam]);
+    const frame = useRef<HTMLDivElement>(null);
+    const [room, setRoom] = useState(0);
+    useLayoutEffect(() => {
+        const measure = () => setRoom(frame.current!.clientWidth), observer = new ResizeObserver(measure);
+        observer.observe(frame.current!);
+        measure();
+        return () => observer.disconnect();
+    }, []);
+    const width = large && room ? specWidth(room) : 0;
     const act = useRef({ onOutcome, onJump });
     act.current = { onOutcome, onJump };
     const before = useRef(new WeakMap<Element, string>()).current, shown = useRef(false);
@@ -378,13 +410,13 @@ function SpecPaper({ exam, active, onOutcome, onJump }: { exam: Exam; /** Câu �
         // Mới mở bản đặc tả thì đứng ở đầu trang, chỉ làm sáng mã.
         if (first || !mine.length) return;
         // Bấm câu ở tờ đề mà mã của câu đang khuất thì cuộn bảng tới; đang thấy thì bảng đứng yên.
-        const small = matchMedia('(max-width: 899px)').matches, top = small ? 150 : 135, bottom = small ? innerHeight * 0.42 : innerHeight;
+        const small = narrow(), top = small ? 150 : 52, bottom = small ? innerHeight * 0.42 : innerHeight;
         const spots = mine.map(ref => ref.getBoundingClientRect());
         // Máy tính: mã ló ra một phần cũng là đang thấy, để bấm mã ở sát mép thì bảng không chạy.
         if (spots.some(spot => small ? spot.top >= top && spot.bottom <= bottom : spot.bottom > top && spot.top < bottom)) return;
         ((!small && (pageRef.current!.getRootNode() as ShadowRoot).host.closest('.desk')) || window).scrollBy({ top: (spots[0].top + spots[0].bottom) / 2 - (top + bottom) / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     }, [active, parts.body]);
-    return <Paper css={parts.css + MARGIN_CSS + '.page{box-sizing:border-box!important}'} html={parts.body} natural={1130} decorate={decorate} label="Ma trận và bản đặc tả" />;
+    return <div ref={frame}><Paper css={parts.css + MARGIN_CSS + '.page{box-sizing:border-box!important}' + (width ? largeSpec(width, exam.doc.formats.length) : '')} html={parts.body} natural={width || 1130} decorate={decorate} label="Ma trận và bản đặc tả" /></div>;
 }
 
 // Kiểu hiển thị riêng của Studio, chỉ áp dụng trên màn hình.
@@ -404,6 +436,7 @@ const studioPaper = `
         margin: 0 -12px 18px !important;
         scroll-margin-top: 152px;
     }
+    @media (min-width: 900px) { .exam-question { scroll-margin-top: 60px; } }
     .exam-question:hover { border-color: #a1a4d8; }
     .exam-question.sang { background: white !important; border-color: #c6c5ed !important; }
     .exam-question.chon { box-shadow: 0 0 0 .6px var(--violet),0 3px 10px #5246d708 !important; border-color: var(--violet) !important; }

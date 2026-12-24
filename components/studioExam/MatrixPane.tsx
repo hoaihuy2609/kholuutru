@@ -97,7 +97,9 @@ function Structure({ plan, mixed, scale, auto, setAuto, onPlan }: { plan: Plan; 
     </section>;
 }
 
-export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelect, wanted, auto, setAuto, onPlan, onCell, onQuestion, onAdd, points, scale, ratioOn, setRatioOn, ratio, setRatio, onMake, onFrame, onEmpty }: {
+export function MatrixPane({ onExit, onOther, bank, exam, chosen, lessons, onLesson, sel, onSelect, wanted, auto, setAuto, onPlan, onCell, onQuestion, onAdd, points, scale, ratioOn, setRatioOn, ratio, setRatio, onMake, onFrame, onEmpty }: {
+    /** Đường về bản cũ và bản mới, nằm cuối Tùy chỉnh thêm; không có `onExit` thì không hiện. */
+    onExit?: () => void; onOther: () => void;
     bank: Bank; exam: Exam; chosen: readonly string[]; lessons: readonly number[]; onLesson: (lesson: number, on: boolean) => void;
     sel?: Sel; onSelect: (sel?: Sel) => void; wanted: Wanted; auto: boolean; setAuto: (value: boolean) => void; onPlan: (plan: Plan, edited?: QType) => void; onCell: (lesson: number, col: string, count: number) => void; onQuestion: (id: string) => void; onAdd: (sel: Sel) => void;
     points: Points; scale: number;
@@ -190,7 +192,10 @@ export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelec
           </>}
         </section>
         {openExtras&&<Modal title="Tùy chỉnh thêm" onClose={()=>extras(false)}>
-        <More count={TYPES.reduce((sum, { type }) => sum + wanted[type], 0)} chosen={chosen} ratioOn={ratioOn} setRatioOn={setRatioOn} ratio={ratio} setRatio={setRatio} onMake={()=>{onMake();extras(false)}} onFrame={()=>{onFrame();extras(false)}} onEmpty={()=>{onEmpty();extras(false)}} /></Modal>}
+        <More count={TYPES.reduce((sum, { type }) => sum + wanted[type], 0)} chosen={chosen} ratioOn={ratioOn} setRatioOn={setRatioOn} ratio={ratio} setRatio={setRatio} onMake={()=>{onMake();extras(false)}} onFrame={()=>{onFrame();extras(false)}} onEmpty={()=>{onEmpty();extras(false)}} />
+        {onExit&&<div className="space-y-2.5 border-t border-stone-200 p-3"><h3 className="text-sm font-bold">Đổi sang bản khác để so sánh</h3>
+            <div className="grid grid-cols-2 gap-2"><button type="button" className={button} onClick={onExit}>Về bản cũ</button><button type="button" className={button} onClick={onOther}>Về bản mới</button></div>
+            <p className="text-xs text-stone-600">Đề đang soạn ở đây vẫn được giữ.</p></div>}</Modal>}
     </div>;
 }
 

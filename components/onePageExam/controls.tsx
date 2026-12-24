@@ -46,7 +46,7 @@ export function Toggle({ checked, onChange, label, hint }: { checked: boolean; o
     </label>;
 }
 
-export function Modal({ title, children, onClose, side = false, wide = false, footer }: { title: string; children: ReactNode; onClose: () => void; side?: boolean; wide?: boolean; footer?: ReactNode }) {
+export function Modal({ title, children, onClose, side = false, wide = false, bare = false, footer }: { title: string; children: ReactNode; onClose: () => void; side?: boolean; wide?: boolean; /** Màn hình rộng thì bỏ thanh tiêu đề; nội dung phải tự có nút đóng. */ bare?: boolean; footer?: ReactNode }) {
     const dialog = useRef<HTMLDialogElement>(null);
     const id = useId();
     useEffect(() => {
@@ -55,17 +55,18 @@ export function Modal({ title, children, onClose, side = false, wide = false, fo
         // Khóa cuộn làm mất thanh cuộn; bù đúng bề rộng của nó để trang phía sau không nhích ngang.
         const bar = window.innerWidth - document.documentElement.clientWidth;
         element.showModal();
+        if (bare) element.focus();
         document.body.style.overflow = 'hidden';
         if (bar > 0) document.body.style.paddingRight = bar + 'px';
         return () => { element.close(); Object.assign(document.body.style, { overflow, paddingRight }); };
     }, []);
-    return <dialog ref={dialog} aria-labelledby={id} onCancel={event => { event.preventDefault(); onClose(); }}
+    return <dialog ref={dialog} tabIndex={bare ? -1 : undefined} aria-labelledby={id} onCancel={event => { event.preventDefault(); onClose(); }}
         onClick={event => { if (event.target === event.currentTarget) onClose(); }}
-        className={'fixed m-0 max-h-none max-w-none flex-col overflow-hidden border-0 bg-stone-50 p-0 text-stone-900 shadow-2xl backdrop:bg-black/30 open:flex ' + (side
+        className={'fixed m-0 max-h-none max-w-none flex-col overflow-hidden border-0 bg-stone-50 p-0 text-stone-900 shadow-2xl backdrop:bg-black/30 open:flex focus:outline-none ' + (side
             ? 'inset-y-0 left-auto right-0 h-[100dvh] w-[min(100vw,760px)]'
             : wide ? 'inset-0 h-[100dvh] w-screen'
             : 'left-1/2 top-1/2 w-[min(92vw,460px)] -translate-x-1/2 -translate-y-1/2 rounded-xl')}>
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b border-stone-200 bg-white px-4 py-3">
+        <header className={'flex shrink-0 items-center justify-between gap-3 border-b border-stone-200 bg-white px-4 py-3' + (bare ? ' min-[900px]:hidden' : '')}>
             <h2 id={id} className="text-base font-bold">{title}</h2>
             <button type="button" aria-label="Đóng" onClick={onClose} className="grid size-9 shrink-0 place-items-center rounded-md text-stone-600 hover:bg-stone-100"><X aria-hidden="true" className="size-5" /></button>
         </header>
