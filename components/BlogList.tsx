@@ -26,7 +26,6 @@ const specLineOf = (chapterId: string | undefined, value: unknown) => {
 };
 
 const ExamMatrixBuilder = React.lazy(() => import('./ExamMatrixBuilder'));
-const OnePageExam = React.lazy(() => import('./onePageExam/OnePageExam'));
 const StudioExam = React.lazy(() => import('./studioExam/StudioExam'));
 const ChapterOutcomeExchange = React.lazy(() => import('./ChapterOutcomeExchange'));
 
@@ -398,7 +397,7 @@ function QuestionCard({ blog, question, isAdmin, large = false, onEdit, onClick,
 interface BlogListProps {
     isAdmin: boolean;
     studyOnly?: boolean;
-    /** Mở thẳng phần soạn đề theo ma trận khi vào trang. */
+    /** Trang chủ: chỉ có phần soạn đề, mở thẳng khi vào trang. */
     openMatrix?: boolean;
     studentGrade?: number | null;
     onReadBlog: (blog: BlogPost, onNext?: () => void) => void;
@@ -542,20 +541,6 @@ const BlogList: React.FC<BlogListProps> = ({
     const [matrixDraft, setMatrixDraft] = useState<MatrixQuestionDraft>();
     const [recentMatrixQuestion, setRecentMatrixQuestion] = useState<{ slotId: string; candidateId: string }>();
     const matrixScrollTop = useRef<number | undefined>(undefined);
-    // Hai bản soạn đề một trang, đang cho dùng thử song song để so sánh: ?ban=moi và ?ban=moi2 (ver 2). Hai bản dùng chung một đề đang soạn.
-    // Bản cũ mở rồi thì chỉ ẩn đi để không mất phần đang làm.
-    const version = openMatrix ? searchParams.get('ban') : null;
-    const onePage = version === 'moi' || version === 'moi2';
-    const [oldMatrixOpened, setOldMatrixOpened] = useState(!onePage);
-    useEffect(() => { if (!onePage) setOldMatrixOpened(true); }, [onePage]);
-    const switchMatrix = (to?: 'moi' | 'moi2') => {
-        setSearchParams(previous => {
-            const next = new URLSearchParams(previous);
-            if (to) next.set('ban', to); else next.delete('ban');
-            return next;
-        });
-        window.scrollTo({ top: 0, behavior: 'instant' });
-    };
     const [matrixQuestions, setMatrixQuestions] = useState<SelectedQuestionItem[]>();
     const navigate = useNavigate();
 
@@ -858,21 +843,16 @@ const BlogList: React.FC<BlogListProps> = ({
         lesson.id === selectedLessonId && lesson.studySection.questionType === selectedType
     );
 
+    if (openMatrix) return loading ? <p className="p-6 text-sm text-stone-600" role="status">Đang tải kho câu hỏi…</p>
+        : <React.Suspense fallback={<p className="p-6 text-sm text-stone-600">Đang mở phần soạn đề…</p>}>
+            <StudioExam candidates={matrixCandidates} />
+        </React.Suspense>;
+
     if (canUseMatrix && showMatrix) return <>
-        {onePage && (loading ? <p className="p-6 text-sm text-stone-600" role="status">Đang tải kho câu hỏi…</p>
-            : <React.Suspense fallback={<p className="p-6 text-sm text-stone-600">Đang mở bản mới…</p>}>
-                {version === 'moi2' ? <StudioExam candidates={matrixCandidates} onExit={() => switchMatrix()} onOther={() => switchMatrix('moi')} />
-                    : <OnePageExam candidates={matrixCandidates} onExit={() => switchMatrix()} onOther={() => switchMatrix('moi2')} />}
-            </React.Suspense>)}
-        {(oldMatrixOpened || !onePage) && <div hidden={!!matrixDraft || onePage}>
-            {openMatrix && !loading && <div className="mx-auto flex max-w-[1720px] flex-wrap items-center justify-end gap-x-3 gap-y-2 px-4 pt-2 text-sm text-stone-700 md:-mb-4 md:px-8">
-                <span>Có bản mới: số câu, ma trận và đề nằm chung một trang.</span>
-                {([['moi', 'Dùng thử bản mới'], ['moi2', 'Dùng thử bản mới ver 2']] as const).map(([key, label]) => <button key={key} type="button" onClick={() => switchMatrix(key)}
-                    className={'inline-flex min-h-10 items-center gap-2 rounded-lg border border-amber-700 bg-amber-50 px-3.5 py-2 font-semibold text-amber-950 hover:bg-amber-100 ' + filterFocus}><Sparkles className="size-4" aria-hidden="true" />{label}</button>)}
-            </div>}
+        <div hidden={!!matrixDraft}>
             {loading ? <p className="p-6 text-sm text-stone-600" role="status">Đang tải kho câu hỏi…</p>
             : <React.Suspense fallback={<p className="p-6 text-sm text-stone-600">Đang mở ma trận…</p>}>
-                <ExamMatrixBuilder candidates={matrixCandidates} recentQuestion={recentMatrixQuestion} planOnly={openMatrix}
+                <ExamMatrixBuilder candidates={matrixCandidates} recentQuestion={recentMatrixQuestion}
                     onClose={() => {
                         setRecentMatrixQuestion(undefined);
                         setShowMatrix(false);
@@ -882,7 +862,7 @@ const BlogList: React.FC<BlogListProps> = ({
                         setMatrixDraft(draft);
                     } : undefined} />
             </React.Suspense>}
-        </div>}
+        </div>
         {matrixDraft && renderMatrixEditor?.(matrixDraft, blogs, () => setMatrixDraft(undefined), saved => {
             setBlogs(current => [saved, ...current.filter(blog => blog.id !== saved.id)]);
             setRecentMatrixQuestion({ slotId: matrixDraft.slotId, candidateId: questionKey(saved.id, 0) });

@@ -305,7 +305,7 @@ export function ExamPane({ bar, selectedImage, bank, exam, config, partPoints, v
         // Đề nằm cạnh bản đặc tả: chỉ cuộn khung của đề, đưa câu lên đầu khung; bản đặc tả đứng yên.
         if (flash.scroll && frame instanceof HTMLElement) frame.scrollBy({ top: blocks[0].getBoundingClientRect().top - frame.getBoundingClientRect().top - (narrow() ? 64 : 12), behavior: 'instant' });
         // Từ bản đặc tả về: đặt câu ngay dưới hàng nút, không theo lề đã phóng to của tờ đề.
-        else if (flash.scroll && turned) window.scrollBy({ top: blocks[0].getBoundingClientRect().top - (narrow() ? 132 : 60), behavior: 'instant' });
+        else if (flash.scroll && turned) window.scrollBy({ top: blocks[0].getBoundingClientRect().top - (narrow() ? 120 : 60), behavior: 'instant' });
         else if (flash.scroll) blocks[0].scrollIntoView({ block: blocks[0].getBoundingClientRect().height > innerHeight * 0.6 ? 'start' : 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     }, [flash.at, visible, view, html]);
 
@@ -434,7 +434,7 @@ const studioPaper = `
         border: 1px solid #d6d3d1;
         padding: 14px 16px 0 !important;
         margin: 0 -12px 18px !important;
-        scroll-margin-top: 152px;
+        scroll-margin-top: 108px;
     }
     @media (min-width: 900px) { .exam-question { scroll-margin-top: 60px; } }
     .exam-question:hover { border-color: #a1a4d8; }

@@ -23,13 +23,11 @@ const codeColor: Record<LessonType, string> = { trac_nghiem: 'bg-blue-50 text-bl
 /** Mở chọn câu cho một dòng YCCĐ (hoặc các câu chưa khớp dòng nào, line = undefined) của một bài, ở một mức; hoặc mục Đúng/Sai, Trả lời ngắn, Tự luận của bài. */
 type Open = { topic: LessonTopic; level: number; line?: LessonLine } | { topic: LessonTopic; kind: 'dung_sai' | 'tu_luan' | 'written' };
 
-export default function LessonSpecification({ allocations, topics, candidates, onCompose, compact = false, scale }: {
+export default function LessonSpecification({ allocations, topics, candidates, onCompose, scale }: {
     allocations: MatrixAllocation[];
     topics: LessonTopic[];
     candidates: MatrixCandidate[];
     onCompose: (questions: SelectedQuestionItem[]) => void;
-    /** Gọn: ẩn phần giới thiệu, các bước, tiến độ và ghi chú; chỉ giữ nút gợi ý và xóa. */
-    compact?: boolean;
     /** Thang điểm đặt trên ma trận. */
     scale?: number;
 }) {
@@ -69,8 +67,8 @@ export default function LessonSpecification({ allocations, topics, candidates, o
     }
 
     return (
-        <section className="space-y-4 rounded-xl border border-stone-200 bg-white p-4 sm:p-5" aria-labelledby={id} data-tour="spec">
-            {compact ? <h2 id={id} className="sr-only">Bản đặc tả theo bài</h2> : <header className="space-y-2">
+        <section className="space-y-4 rounded-xl border border-stone-200 bg-white p-4 sm:p-5" aria-labelledby={id}>
+            <header className="space-y-2">
                 <h2 id={id} className="text-lg font-bold">Bản đặc tả theo bài</h2>
                 <p className="max-w-3xl text-sm text-stone-600">Mỗi bài có yêu cầu cần đạt ở ba mức. Câu nào thuộc mức nào thì nằm ở mức đó. Trắc nghiệm: bấm vào bài, chọn mức, rồi bấm "Chọn câu" ở dòng yêu cầu. Đúng/Sai, Trả lời ngắn và Tự luận chọn trong mục riêng ở cuối mỗi bài.</p>
                 <ol className="flex flex-wrap gap-2 text-sm">
@@ -79,19 +77,19 @@ export default function LessonSpecification({ allocations, topics, candidates, o
                             <span className="grid size-5 place-items-center rounded-full bg-amber-800 text-xs font-bold text-white">{index + 1}</span>{step}
                         </li>)}
                 </ol>
-            </header>}
+            </header>
 
-            <div className={'flex flex-wrap items-center gap-3 ' + (compact ? 'justify-end' : 'justify-between rounded-xl bg-stone-50 p-3')}>
-                {!compact && <ul className="flex flex-wrap gap-2" aria-label="Tiến độ chọn câu">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-stone-50 p-3">
+                <ul className="flex flex-wrap gap-2" aria-label="Tiến độ chọn câu">
                     {parts.map(part => <li key={part.type} className={'rounded-full px-3 py-1 text-sm font-semibold tabular-nums '
                         + (part.done === part.need ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-950')}>
                         {LESSON_TYPE_LABELS[part.type]} {part.done}/{part.need} câu</li>)}
                     <li className={'rounded-full px-3 py-1 text-sm font-semibold ' + (!chosen.size ? 'bg-stone-200 text-stone-700'
                         : issues.length ? 'bg-red-100 text-red-900' : 'bg-emerald-100 text-emerald-900')}>
                         {!chosen.size ? 'Chưa chọn câu' : issues.length ? issues.length + ' mục chưa khớp ma trận' : 'Đã khớp ma trận'}</li>
-                </ul>}
+                </ul>
                 <div className="flex flex-wrap gap-2">
-                    <button type="button" className={primary} onClick={suggest} data-tour="suggest">Gợi ý chọn câu</button>
+                    <button type="button" className={primary} onClick={suggest}>Gợi ý chọn câu</button>
                     <button type="button" className={button} disabled={!chosen.size}
                         onClick={() => { setChosen(new Set()); setNote('Đã xóa. Mở từng bài để tự chọn câu.'); }}>Xóa để tự chọn</button>
                 </div>
@@ -147,19 +145,19 @@ export default function LessonSpecification({ allocations, topics, candidates, o
                 <ul className="mt-2 list-disc space-y-1 pl-5">{issues.map(issue => <li key={issue}>{issue}</li>)}</ul>
             </details>}
 
-            {!compact && <ul className="list-disc space-y-1 pl-5 text-xs leading-relaxed text-stone-600">
+            <ul className="list-disc space-y-1 pl-5 text-xs leading-relaxed text-stone-600">
                 <li>Yêu cầu cần đạt lấy nguyên văn mục tiêu bài học SGV Vật lí 10 (Kết nối tri thức). Chỗ SGV mỏng, dòng là vế nguyên văn YCCĐ của {PHYSICS_10_CURRICULUM_SOURCE}</li>
                 <li>Một số dòng là YCCĐ của chương trước mà ý hỗ trợ trong câu dùng tới, hoặc do người soạn viết (giáo viên đã duyệt) cho phần SGV và Chương trình chưa có câu chữ ở đúng mức.</li>
                 <li>Vế trích từ một câu YCCĐ dài được viết thành câu trọn, giữ nguyên chữ; chữ thêm vào để vế đủ nghĩa lấy từ chính câu YCCĐ đó.</li>
                 <li>Mức của câu, ý: nhắc lại là Nhận biết; định tính, không tính ra số là Thông hiểu; có tính toán ra số là Vận dụng.</li>
                 {unassigned > 0 && <li>{unassigned} câu của chương chưa gắn dòng YCCĐ theo bài hoặc nằm ngoài chương trình nên không hiện ở đây.</li>}
-            </ul>}
+            </ul>
 
             <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 pt-4">
                 <p className="text-sm text-stone-700">{issues.length ? 'Đã chọn ' + selections.length + ' câu. Có thể xuất bản nháp để xem trước.' : 'Đã chọn đủ câu. Bước tiếp: xuất ma trận, bản đặc tả và biên soạn đề.'}</p>
                 <div className="flex flex-wrap gap-2">
                     <MatrixExportDialog allocations={allocations} selections={selections} scale={scale} />
-                    <button type="button" className={issues.length ? button : primary} disabled={!selections.length} data-tour="compose"
+                    <button type="button" className={issues.length ? button : primary} disabled={!selections.length}
                         onClick={() => onCompose(selections.map(selection => selection.item))}>Biên soạn đề ({selections.length} câu)</button>
                 </div>
             </footer>

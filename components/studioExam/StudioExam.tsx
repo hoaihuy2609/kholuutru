@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Download, FileText, LayoutGrid } from 'lucide-react';
+import { Download, FileText, LayoutGrid } from 'lucide-react';
 import 'katex/dist/katex.min.css';
 import '../../src/fonts/latin-modern/latin-modern.css';
 import { DEFAULT_EXAM_STYLE, type ExamStyleConfig } from '../../src/services/examLatexService';
@@ -11,9 +11,9 @@ import { ExamPane, type Flash, type View } from './ExamPane';
 import { DownloadDialog, HeaderForm, type Extra, type Mix } from '../onePageExam/DownloadDialog';
 import { BankDrawer, type Picking } from './BankDrawer';
 import { ImageSizeBar } from './ImageSizeBar';
-import { button, primary } from '../onePageExam/controls';
+import { primary } from '../onePageExam/controls';
 
-/** Bản một trang lưu riêng, không đụng tới những gì bản cũ đã lưu trên máy. */
+/** Đề đang soạn, lưu trên máy của giáo viên. Đổi khóa này là mất đề đang soạn dở. */
 const KEY = 'pv_soan_de_1_trang_v1', PAST_KEY = KEY + '_buoc';
 const ALL = LESSONS.map(lesson => lesson.id);
 type Pane = 'matran' | 'de';
@@ -51,13 +51,13 @@ function store(state: Saved, past: Step[]) {
 }
 
 /** Soạn đề trên một trang: bảng số câu và điểm, ma trận ở bên trái, đề hoặc bản đặc tả ở bên phải. */
-export default function StudioExam({ candidates, onExit, onOther }: { candidates: readonly BankEntry[]; onExit: () => void; /** Sang bản mới còn lại để so sánh, vẫn trên đề đang soạn. */ onOther: () => void }) {
+export default function StudioExam({ candidates }: { candidates: readonly BankEntry[] }) {
     const bank = useMemo(() => loadBank(candidates), [candidates]);
     // Không có kho thì không mở phần soạn: bản nháp đang lưu sẽ bị coi là toàn câu đã mất.
     if (!bank.list.length) return <div className="mx-auto max-w-md space-y-3 py-16 text-center text-stone-900">
         <p className="text-lg font-bold">Chưa tải được kho câu hỏi</p><p className="text-sm text-stone-700">Kiểm tra mạng rồi tải lại trang. Đề đang soạn dở vẫn còn trên máy này.</p>
-        <div className="flex justify-center gap-2"><button type="button" className={primary} onClick={() => window.location.reload()}>Tải lại trang</button><button type="button" className={button} onClick={onExit}>Về bản cũ</button></div></div>;
-    return <Builder bank={bank} onExit={onExit} onOther={onOther} />;
+        <button type="button" className={primary} onClick={() => window.location.reload()}>Tải lại trang</button></div>;
+    return <Builder bank={bank} />;
 }
 
 function useMedia(query: string) {
@@ -70,7 +70,7 @@ function useMedia(query: string) {
     return matches;
 }
 
-function Builder({ bank, onExit, onOther }: { bank: Bank; onExit: () => void; onOther: () => void }) {
+function Builder({ bank }: { bank: Bank }) {
     const [{ saved, lost }] = useState(() => load(bank) ?? { saved: undefined, lost: 0 });
     const [state, setState] = useState<Saved>(() => saved ?? fresh());
     const [past, setPast] = useState<Step[]>(() => saved ? loadPast(bank) : []);
@@ -83,7 +83,7 @@ function Builder({ bank, onExit, onOther }: { bank: Bank; onExit: () => void; on
     const [open, setOpen] = useState<'' | 'tai' | 'dau'>('');
     /** Bản đặc tả luôn có đề nằm cạnh, thay chỗ của ma trận. Riêng điện thoại hẹp nên chỉ mở đề khi bấm vào. */
     const [side, setSide] = useState(false);
-    const wide = useMedia('(min-width: 900px)'), roomy = useMedia('(min-width: 900px)');
+    const wide = useMedia('(min-width: 900px)');
     /** Chỗ trên thanh đầu trang dành cho hàng nút của đề. Màn hình hẹp không đủ chỗ thì hàng nút nằm ngay trên đề. */
     const [bar, setBar] = useState<HTMLElement | null>(null);
     const [toast, setToast] = useState(lost ? { text: 'Đã mở lại đề đang làm dở.' + (lost ? ' Có ' + lost + ' câu không còn trong kho nên đã bỏ ra.' : ''), at: 1 } : undefined);
@@ -92,7 +92,7 @@ function Builder({ bank, onExit, onOther }: { bank: Bank; onExit: () => void; on
     const patch = (value: Partial<Saved>) => setState(previous => ({ ...previous, ...value }));
     const { lessons, wanted, auto, points, scale, ratioOn, ratio, chosen, outcomes, marks, widths, config, extra, mix } = state;
 
-    // Chỉ lưu khi có sửa; đóng trang hoặc về bản cũ thì lưu ngay phần chưa kịp lưu.
+    // Chỉ lưu khi có sửa; đóng trang thì lưu ngay phần chưa kịp lưu.
     const stored = useRef({ state, past }), latest = useRef({ state, past });
     latest.current = { state, past };
     const flush = useRef(() => {
@@ -101,8 +101,6 @@ function Builder({ bank, onExit, onOther }: { bank: Bank; onExit: () => void; on
         stored.current = now;
         store(now.state, now.past);
     }).current;
-    /** Lưu xong mới chuyển bản: bản kia mở ra đọc ngay đề vừa lưu. */
-    const compare = () => { flush(); onOther(); };
     useEffect(() => { const timer = setTimeout(flush, 300); return () => clearTimeout(timer); }, [state, past]);
     useEffect(() => { window.addEventListener('pagehide', flush); return () => { window.removeEventListener('pagehide', flush); flush(); }; }, []);
     useEffect(() => { if (!toast) return; const timer = setTimeout(() => setToast(undefined), 3500); return () => clearTimeout(timer); }, [toast]);
@@ -285,21 +283,17 @@ function Builder({ bank, onExit, onOther }: { bank: Bank; onExit: () => void; on
       <header className="top">
         <div className="nav">
           <h1 className="sr-only">Soạn đề kiểm tra</h1>
-          {/* Màn hình rộng: đường về hai bản kia nằm trong Tùy chỉnh thêm, thanh này chỉ còn thẻ và nút của trang đang mở. */}
-          {!roomy && <div className="brand">
-            <button type="button" className="back" title="Đề đang soạn ở đây vẫn được giữ" onClick={onExit}><ArrowLeft size={16}/>Về bản cũ</button>
-            <button type="button" className="other" title="Mở đề đang soạn bằng bản mới để so sánh" onClick={compare}>Về bản mới</button>
-          </div>}
-          {roomy && <div ref={setBar} className="mode" />}
+          {/* Màn hình rộng: thẻ và nút của trang đang mở. Điện thoại: hai thẻ Ma trận, Đề. */}
+          {wide ? <div ref={setBar} className="mode" />
+            : <div role="tablist" className="phoneTabs" aria-label="Ma trận hoặc đề">{paneTab('matran','Ma trận',LayoutGrid)}{paneTab('de','Đề',FileText)}</div>}
           <div className="files">
             <button className="download" disabled={!exam.items.length} onClick={()=>setOpen('tai')}><Download size={17}/>Tải về</button>
           </div>
         </div>
-        <div role="tablist" className="phoneTabs" aria-label="Ma trận hoặc đề">{paneTab('matran','Ma trận',LayoutGrid)}{paneTab('de','Đề',FileText)}</div>
       </header>
       <div className={'work' + (beside ? ' withExam' : '')}>
         <div hidden={beside} className={'side '+ (pane==='matran'?'':'hideSmall')}>
-                <MatrixPane onExit={roomy ? onExit : undefined} onOther={compare} bank={bank} exam={exam} chosen={chosen} lessons={lessons} onLesson={setLesson} sel={activeSel} onSelect={selectCell} wanted={wanted} auto={auto} setAuto={value => { patch({ auto: value }); if (value) { const next = balancePlan(plan, undefined, scale, mixed); if (next.wanted !== wanted) setPlan(next); } }} onPlan={setPlan} onCell={setCell} onQuestion={goQuestion}
+                <MatrixPane bank={bank} exam={exam} chosen={chosen} lessons={lessons} onLesson={setLesson} sel={activeSel} onSelect={selectCell} wanted={wanted} auto={auto} setAuto={value => { patch({ auto: value }); if (value) { const next = balancePlan(plan, undefined, scale, mixed); if (next.wanted !== wanted) setPlan(next); } }} onPlan={setPlan} onCell={setCell} onQuestion={goQuestion}
                     onAdd={cell => setPicking({ mode: 'add', type: colOf(cell.col).type, lesson: cell.lesson, col: cell.col })} points={points} scale={scale}
                     ratioOn={ratioOn} setRatioOn={value => patch({ ratioOn: value })} ratio={ratio} setRatio={value => patch({ ratio: value })}
                     onMake={make} onFrame={() => { patch({ ratio: FRAME.ratio, ratioOn: true }); setConfig({ duration: FRAME.duration }); change({ wanted: FRAME.wanted, points: FRAME.points, scale: 10, marks: {} }, 'Bảng điểm đã về khung mẫu, ma trận giữ nguyên.'); }} onEmpty={() => { change({ chosen: [] }, 'Đã xóa hết câu trong ma trận.'); setSel(undefined); }} />
@@ -373,7 +367,6 @@ const STUDIO_CSS = `
     }
     :where(.studio) .top { position: sticky; top: 0; background: #fff; border-bottom: 1px solid var(--line); z-index: 30; }
     :where(.studio) .nav,
-    :where(.studio) .brand,
     :where(.studio) .files,
     :where(.studio) .nav button,
     :where(.studio) .switcher,
@@ -398,7 +391,6 @@ const STUDIO_CSS = `
         align-items: center;
     }
     :where(.studio) .nav { height: calc(var(--top) - 1px); padding: 0 16px; gap: 10px; justify-content: space-between; }
-    :where(.studio) .brand { gap: 10px; flex-shrink: 0; }
     :where(.studio) .nav button,
     :where(.studio) .context button {
         color: var(--sub);
@@ -411,7 +403,6 @@ const STUDIO_CSS = `
         border-radius: 8px;
         white-space: nowrap;
     }
-    :where(.studio) .nav .back:hover, :where(.studio) .nav .other:hover { background: var(--quiet); color: var(--ink); }
     :where(.studio) .mode { flex: 1; min-width: 0; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
     :where(.studio) .tools { display: flex; align-items: center; gap: 2px; }
     :where(.studio) .tools button { padding: 0 10px; gap: 7px; }
@@ -455,7 +446,8 @@ const STUDIO_CSS = `
         box-shadow: 0 2px 4px #3d39b622,inset 0 1px 2px #8782f9;
     }
     :where(.studio) .nav .download:hover { background: var(--dark); }
-    :where(.studio) .phoneTabs { display: none; }
+    :where(.studio) .phoneTabs { display: flex; flex: 1; align-self: stretch; }
+    :where(.studio) .nav .phoneTabs button { height: 100%; padding: 0 6px; font-size: 14px; font-weight: 650; gap: 7px; border-radius: 0; }
     :where(.studio) .work { display: grid; grid-template-columns: var(--rail) minmax(0,1fr); align-items: start; }
     :where(.studio) .side {
         height: calc(100dvh - var(--top));
@@ -740,7 +732,6 @@ const STUDIO_CSS = `
         :where(.studio) .desk { padding-inline: 18px; }
         :where(.studio) .files { gap: 8px; }
         :where(.studio) .switcher { gap: 4px; }
-        :where(.studio) .brand { gap: 5px; }
         :where(.studio) .context button { padding-inline: 7px; font-size: 12px; }
         :where(.studio) .context button:first-child { margin-left: 0; }
         :where(.studio) .context button:last-child { margin-right: 0; }
@@ -752,11 +743,9 @@ const STUDIO_CSS = `
         :where(.studio) .nav button { font-size: 12px; padding: 0 7px; }
     }
     @media (max-width: 899px) {
-        .studio { --top: 100px; }
+        .studio { --top: 56px; }
         :where(.studio) .hideSmall { display: none; }
-        :where(.studio) .phoneTabs { display: flex; }
-        :where(.studio) .phoneTabs button[aria-selected=true] { border-color: var(--purple); color: var(--purple); }
-        :where(.studio) .nav { height: 55px; }
+        :where(.studio) .nav .phoneTabs button[aria-selected=true] { border-color: var(--purple); color: var(--purple); }
         :where(.studio) .nav .download { height: 33px; padding: 0 12px; }
         :where(.studio) .work { display: block; }
         :where(.studio) .side { height: auto; position: static; overflow: visible; }

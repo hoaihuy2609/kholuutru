@@ -2,11 +2,10 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, ChevronLeft, FileUp, Pencil, Plus, Table2, Trash2 } from 'lucide-react';
 import type { StudyQuestionGroup } from '../types';
 import { isStudyQuestionType, STUDY_GRADES, STUDY_QUESTION_TYPES } from '../src/utils/studyLibrary';
-import { ENERGY_MATRIX_CHAPTER_ID, energyMatrixTopic, isMatrixLevelHeading, MATRIX_LEVELS, matrixCandidateFit, matrixOutcomeOptions, matrixReferences, matrixSlots, normalizeMatrixText, type MatrixQuestionDraft, type MatrixQuestionType, type MatrixRow } from '../src/utils/examMatrix';
+import { energyMatrixTopic, isMatrixLevelHeading, MATRIX_LEVELS, matrixCandidateFit, matrixOutcomeOptions, matrixReferences, matrixSlots, normalizeMatrixText, type MatrixQuestionDraft, type MatrixQuestionType, type MatrixRow } from '../src/utils/examMatrix';
 import type { SelectedQuestionItem } from '../src/services/examLatexService';
 import { MatrixQuestionCard, MatrixSolutionDialog } from './MatrixQuestionCard';
 import MatrixPlanner from './MatrixPlanner';
-import MatrixTour from './MatrixTour';
 import type { ProgrammeMatch } from '../src/data/programmeRows';
 
 export interface MatrixCandidate {
@@ -38,12 +37,7 @@ interface Props {
     onCompose: (questions: SelectedQuestionItem[]) => void;
     onCreateQuestion?: (draft: MatrixQuestionDraft) => void;
     recentQuestion?: { slotId: string; candidateId: string };
-    /** Chỉ lập ma trận mới: ẩn nút quay lại, tiêu đề và lựa chọn nạp PDF / bản đặc tả. */
-    planOnly?: boolean;
 }
-
-/** Trang chính chỉ lập ma trận cho chương đã có bản đặc tả theo bài. */
-const PLAN_ONLY_CHAPTERS = [ENERGY_MATRIX_CHAPTER_ID];
 
 const questionTypes = [
     { value: '', label: 'Chưa rõ loại' },
@@ -89,7 +83,7 @@ function reviewMatrixSections(rows: ReturnType<typeof editable>[]) {
         });
 }
 
-export default function ExamMatrixBuilder({ candidates, onClose, onCompose, onCreateQuestion, recentQuestion, planOnly = false }: Props) {
+export default function ExamMatrixBuilder({ candidates, onClose, onCompose, onCreateQuestion, recentQuestion }: Props) {
     const [rows, setRows] = useState(() => [emptyRow()]);
     const [grade, setGrade] = useState(0);
     const [reviewing, setReviewing] = useState(true);
@@ -282,9 +276,8 @@ export default function ExamMatrixBuilder({ candidates, onClose, onCompose, onCr
 
     return (
         <main className="mx-auto max-w-[1720px] space-y-5 p-4 text-stone-900 md:p-8">
-            {!planOnly && <button className={button} onClick={onClose}><ChevronLeft className="size-4" /> Góc Học Tập</button>}
-            {planOnly && <MatrixTour />}
-            {planOnly ? <h1 className="sr-only">Soạn đề theo ma trận</h1> : <div className="flex flex-wrap items-center justify-between gap-3">
+            <button className={button} onClick={onClose}><ChevronLeft className="size-4" /> Góc Học Tập</button>
+            <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h1 className="text-2xl font-bold">Soạn đề theo ma trận</h1>
                     <p className="mt-1 text-sm text-stone-600">{planning
@@ -295,16 +288,15 @@ export default function ExamMatrixBuilder({ candidates, onClose, onCompose, onCr
                     setReviewTarget(undefined);
                     setReviewing(true);
                 }}>Rà lại ma trận</button>}
-            </div>}
+            </div>
 
-            {reviewing && !planOnly && <div className="flex flex-wrap gap-2" role="group" aria-label="Cách chuẩn bị ma trận">
+            {reviewing && <div className="flex flex-wrap gap-2" role="group" aria-label="Cách chuẩn bị ma trận">
                 <button type="button" aria-pressed={planning} className={planning ? primary : button}
                     onClick={() => setPlanning(true)}>Lập ma trận mới</button>
                 <button type="button" aria-pressed={!planning} className={planning ? button : primary}
                     onClick={() => setPlanning(false)}>Nhập PDF / Bản đặc tả</button>
             </div>}
-            <div hidden={!planning} className="space-y-4"><MatrixPlanner candidates={candidates} onCompose={onCompose}
-                chapterIds={planOnly ? PLAN_ONLY_CHAPTERS : undefined} compact={planOnly} /></div>
+            <div hidden={!planning} className="space-y-4"><MatrixPlanner candidates={candidates} onCompose={onCompose} /></div>
 
             {planning ? null : reviewing ? <section className="space-y-4 rounded-xl border border-stone-200 bg-white p-4">
                 <div className="flex flex-wrap items-center gap-3">
