@@ -34,7 +34,10 @@ describe('lesson lines', () => {
     it('drops a line whose level differs from the unit and counts alias lines under the SGV line', () => {
         const units = lessonUnits(question(24, 'dung_sai', [1, 3, 2, 3], ['24-B2', '24-V2', '24-V1', undefined]));
         expect(units.map(unit => unit.line?.id)).toEqual(['g10-ch3-24-B1', 'g10-ch3-24-V1', undefined, undefined]);
-        expect(lessonUnits(question(25, 'tu_luan', 3, '25-V2'))[0].line?.id).toBe('g10-ch3-25-V1');
+        expect(lessonUnits(question(27, 'tu_luan', 3, '27-V2'))[0].line?.id).toBe('g10-ch3-27-V1');
+        // Tính thế năng khác với vận dụng liên hệ công, động năng, thế năng nên 25-V2 là dòng riêng.
+        expect(lessonUnits(question(25, 'tu_luan', 3, '25-V2'))[0].line?.text)
+            .toBe('Vận dụng được công thức tính thế năng trong một số trường hợp đơn giản.');
         expect(lessonUnits(question(25, 'dung_sai', [2, 3, 3, 2], ['P25-H2', 'P25-V', 'P25-H2', 'P25-V'])).map(unit => unit.line?.text))
             .toEqual(['Phân tích được sự phụ thuộc của động năng vào khối lượng, tốc độ và hệ quy chiếu.',
                 'Vận dụng được công thức tính động năng trong một số trường hợp đơn giản.', undefined, undefined]);
