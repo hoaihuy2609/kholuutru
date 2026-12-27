@@ -21,7 +21,7 @@ const allocation = (lesson: number, type: MatrixAllocation['type'], level: numbe
 describe('lesson lines', () => {
     it('keeps the approved lines verbatim and finds the lesson of a programme row', () => {
         expect(LESSON_LINES.filter(line => line.source === 'DX').map(line => line.id.slice(8)))
-            .toEqual(['P23-B1', 'P23-B2', 'P24-H', 'P24-V', 'P25-B', 'P25-H', 'P25-H2', 'P25-V']);
+            .toEqual(['P23-B1', 'P23-B2', 'P24-H', 'P24-V', 'P25-B', 'P25-H', 'P25-H2', 'P25-V', 'P25-H3']);
         expect(new Set(LESSON_LINES.map(line => line.id)).size).toBe(LESSON_LINES.length);
         expect(LESSON_LINES.filter(line => line.source === 'CTP').map(line => line.id)).toHaveLength(8);
         expect(lessonLine('g10-ch3-23-V2')?.text).toBe('Vận dụng được công thức tính công trong các bài tập đơn giản.');
@@ -38,6 +38,8 @@ describe('lesson lines', () => {
         expect(lessonUnits(question(25, 'dung_sai', [2, 3, 3, 2], ['P25-H2', 'P25-V', 'P25-H2', 'P25-V'])).map(unit => unit.line?.text))
             .toEqual(['Phân tích được sự phụ thuộc của động năng vào khối lượng, tốc độ và hệ quy chiếu.',
                 'Vận dụng được công thức tính động năng trong một số trường hợp đơn giản.', undefined, undefined]);
+        expect(lessonUnits(question(25, 'dung_sai', [2, 3, 2, 2], ['P25-H3', 'P25-H3', '25-H2', '25-V1'])).map(unit => unit.line?.id))
+            .toEqual(['g10-ch3-P25-H3', undefined, 'g10-ch3-25-H2', undefined]);
     });
 });
 

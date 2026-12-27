@@ -87,6 +87,8 @@ const CHAPTER_III: LineSpec[] = [
     ["P25-H", 25, 2, "DX", "", "Xác định được thế năng tăng hay giảm và sự phụ thuộc của thế năng vào mốc thế năng."],
     ["P25-H2", 25, 2, "DX", "", "Phân tích được sự phụ thuộc của động năng vào khối lượng, tốc độ và hệ quy chiếu."],
     ["P25-V", 25, 3, "DX", "", "Vận dụng được công thức tính động năng trong một số trường hợp đơn giản."],
+    // SGK Kết nối tri thức, Bài 25, mục I.2 (tr. 100) và mục II.2 (tr. 101): liên hệ giữa động năng, thế năng và công của lực.
+    ["P25-H3", 25, 2, "DX", "", "Giải thích được mối liên hệ giữa công của lực với động năng, thế năng của vật."],
 ];
 
 export const LESSON_LINES: readonly LessonLine[] = CHAPTER_III.map(([id, lesson, level, source, reference, text, alias]) => ({
