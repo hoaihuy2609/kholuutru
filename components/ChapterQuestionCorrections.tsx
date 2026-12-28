@@ -5,14 +5,25 @@ import { exportChapterFigures } from '../src/services/figureExportService';
 import type { QuestionCorrection, QuestionCorrectionFile } from '../src/utils/questionCorrections';
 import { downloadJson } from '../src/utils/downloadJson';
 import { mainFigure } from '../src/utils/questionFigures';
+import { normalizeQuestionTable } from '../src/utils/questionTable';
 import { studyImageSrc, type StudyImage } from '../src/utils/studyImages';
+import { readMarking } from '../src/utils/writtenQuestion';
 
 const limit = 10 * 1024 * 1024;
 const button = 'rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-semibold hover:bg-stone-50 disabled:opacity-50';
 const labels: Record<string, string> = { question_text: 'Đề bài', solution: 'Lời giải', correctChoice: 'Đáp án' };
 type Review = { changes: QuestionCorrection[]; errors: string[]; input?: QuestionCorrectionFile; batchId?: string };
-type Statement = { label: string; claim: string; verdict: boolean };
-const describeStatement = (statement: Statement) => `${statement.claim}\nĐáp án: ${statement.verdict ? 'Đúng' : 'Sai'}`;
+type Statement = { label: string; claim: string; verdict?: boolean | null; marking?: unknown };
+const describeStatement = (statement: Statement) => {
+  const marking = readMarking(statement.marking);
+  return marking.length ? `${statement.claim}\nHướng dẫn chấm:\n${marking.map(step => step.text).join('\n')}`
+    : `${statement.claim}\nĐáp án: ${statement.verdict ? 'Đúng' : 'Sai'}`;
+};
+const describeTable = (value: unknown) => {
+  const table = normalizeQuestionTable(value);
+  return table ? [table.headers, ...table.rows].map(row => row.join(' | ')).join('\n') : '';
+};
+const layoutNames: Record<string, string> = { auto: 'Tự động', right: 'Cột phải', bottom: 'Ở dưới' };
 
 type Shown = { label: string; a: string; b: string; image?: boolean };
 
@@ -47,9 +58,11 @@ export function displayChanges(change: QuestionCorrection, undo: boolean): Shown
     });
     if (key === 'statements') return (a as Statement[]).flatMap((item, i) => {
       const next = (b as Statement[])[i];
-      return item.claim === next.claim && item.verdict === next.verdict ? []
-        : [{ label: `Mệnh đề ${item.label.toUpperCase()}`, a: describeStatement(item), b: describeStatement(next) }];
+      const [was, now] = [item, next].map(describeStatement);
+      return was === now ? [] : [{ label: `${readMarking(item.marking).length ? 'Ý' : 'Mệnh đề'} ${item.label.toUpperCase()}`, a: was, b: now }];
     });
+    if (key === 'question_table') return [{ label: 'Bảng', a: describeTable(a), b: describeTable(b) }];
+    if (key === 'image_layout') return [{ label: 'Chỗ đặt hình', a: layoutNames[String(a ?? 'auto')], b: layoutNames[String(b ?? 'auto')] }];
     return labels[key] ? [{ label: labels[key], a: String(a ?? ''), b: String(b ?? '') }] : [];
   });
   return [...texts, ...figureChanges(change, undo)];
