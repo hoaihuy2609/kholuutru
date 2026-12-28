@@ -4,7 +4,7 @@ import { LESSON_LINES } from '../../src/data/lessonLines';
 import { answerOf } from '../../src/utils/examShuffle';
 import { COLS, goalLabel, goalsOf, questionLabel, LESSONS, typeOf, type Bank, type Cand, type QType } from '../../src/utils/onePageExam';
 import { EXAM_CSS, Paper, questionHtml, solutionHtml } from '../onePageExam/Paper';
-import { button, field, Modal, primary } from '../onePageExam/controls';
+import { button, field, Modal } from '../onePageExam/controls';
 
 export type Picking = { mode: 'swap'; id: string } | { mode: 'add'; type: QType; lesson?: number; col?: string };
 
@@ -66,7 +66,7 @@ export function BankDrawer({ bank, picking, chosen, outcomes, title, onUse, onCl
             && words.every(word => plain(candidate.item.qText + ' ' + (candidate.item.statements ?? []).map(part => part.claim).join(' ')).includes(word)))
             .sort((a, b) => Number(startChosen.has(a.item.id)) - Number(startChosen.has(b.item.id)));
     }, [pool, line, query, startChosen]);
-    return <Modal side title={title} onClose={onClose} footer={picking.mode === 'add' ? <button type="button" className={primary} onClick={onClose}>Xong</button> : undefined}>
+    return <Modal side title={title} onClose={onClose}>
         <div className="space-y-4">
             <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1.3fr]">
                 <label className="text-xs font-semibold text-stone-700">Bài
