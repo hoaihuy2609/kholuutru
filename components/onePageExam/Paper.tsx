@@ -91,6 +91,18 @@ export function withPartPoints(config: ExamStyleConfig, scores: Record<string, n
 export const examBody = (items: SelectedQuestionItem[], config: ExamStyleConfig) => renderExamPrintBody(items, { ...config, ...NO_ANSWERS });
 export const variantsBody = (variants: ExamVariant[], config: ExamStyleConfig) => renderExamVariantsBody(variants, { ...config, ...NO_ANSWERS });
 
+const sameOrder = (a: SelectedQuestionItem, b: SelectedQuestionItem) => (a.choices ?? []).join('\n') === (b.choices ?? []).join('\n')
+    && (a.statements ?? []).map(part => part.claim).join('\n') === (b.statements ?? []).map(part => part.claim).join('\n');
+/** Câu bị đổi chỗ phương án hoặc ý ở các mã đề: in lại phương án, ý của đề gốc ngay trên lời giải để tra được chữ. */
+function printOriginalOrder(exam: HTMLElement[], solutions: HTMLElement[], ids: Set<string>) {
+    const find = (roots: HTMLElement[], selector: string) => roots.flatMap(root => [...(root.matches(selector) ? [root] : []), ...root.querySelectorAll<HTMLElement>(selector)]);
+    const originals = new Map(find(exam, '.exam-question[data-question-id]').map(block => [block.dataset.questionId!, block.lastElementChild!]));
+    for (const block of find(solutions, '[data-question-id]')) {
+        const original = ids.has(block.dataset.questionId!) && originals.get(block.dataset.questionId!);
+        if (original) [...block.children].find(child => child.textContent?.trim() === 'Lời giải:')?.before(original.cloneNode(true));
+    }
+}
+
 /** Chỉ phần đáp án và hướng dẫn giải, giữ đầu đề. Nhiều mã đề: bảng đáp án từng mã, bảng đối chiếu, rồi lời giải theo đề gốc. */
 export function answerBody(items: SelectedQuestionItem[], config: ExamStyleConfig, variants: ExamVariant[], detailed: boolean) {
     const template = document.createElement('template');
@@ -98,6 +110,8 @@ export function answerBody(items: SelectedQuestionItem[], config: ExamStyleConfi
     const main = template.content.querySelector('main')!;
     const children = [...main.children] as HTMLElement[];
     const first = children.findIndex(element => element.style.pageBreakBefore === 'always' || element.style.breakBefore === 'page');
+    const moved = new Set(items.filter(item => variants.some(variant => variant.questions.some(question => question.id === item.id && !sameOrder(question, item)))).map(item => item.id));
+    if (detailed && moved.size && first >= 0) printOriginalOrder(children.slice(0, first), children.slice(first), moved);
     children.slice(config.enableBox ? 1 : 0, first < 0 ? undefined : first).forEach(element => element.remove());
     if (variants.length) {
         const sheet = document.createElement('div');
@@ -106,7 +120,8 @@ export function answerBody(items: SelectedQuestionItem[], config: ExamStyleConfi
         for (const part of [...sheet.children]) main.insertBefore(part, rest);
         if (rest) {
             const note = document.createElement('p');
-            note.textContent = 'Lời giải dưới đây đánh số theo đề gốc; dùng bảng đối chiếu để tìm câu tương ứng của từng mã đề.';
+            note.textContent = 'Lời giải dưới đây đánh số theo đề gốc; dùng bảng đối chiếu để tìm câu tương ứng của từng mã đề.'
+                + (moved.size ? ' Chữ A, B, C, D và ý a, b, c, d cũng theo đề gốc như in ở từng câu.' : '');
             note.style.cssText = 'text-align:center;font-style:italic;font-size:10pt;margin:0 0 10px;page-break-before:always';
             rest.style.pageBreakBefore = 'auto'; rest.style.marginTop = '0';
             main.insertBefore(note, rest);

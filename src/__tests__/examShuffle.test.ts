@@ -61,6 +61,33 @@ describe('exam shuffle', () => {
         }
     });
 
+    it('moves the solution of each true/false statement together with the statement', () => {
+        const question: SelectedQuestionItem = { ...trueFalse(1),
+            statements: ['a', 'b', 'c', 'd'].map((label, i) => ({ label, claim: 'mệnh đề số ' + i + (i === 3 ? ', dùng kết quả ở ý b' : ''), verdict: i % 2 === 0 })),
+            solutionImages: ['chung', 'của số 1', 'của số 2'].map(svg => ({ svg })),
+            solution: '[image]\nCơ năng: 5 J.\na) Đúng. Giải số 0.\nHình a cho biết lực.\nb) Sai. Giải số 1.\n[image]\nc) Đúng. Giải số 2.\n[image]\nd) Sai. Giải số 3, xem ý b.\n(Lời giải do AI hỗ trợ biên soạn.)' };
+        let moved = 0;
+        for (const variant of shuffleExam([question], { ...options, count: 12, statements: true })) {
+            const { statements, solution, solutionImages } = variant.parts.dung_sai[0].question;
+            const lines = solution!.split('\n'), at = (n: number) => statements!.findIndex(statement => statement.claim.startsWith('mệnh đề số ' + n));
+            if (at(0) !== 0) moved++;
+            expect(lines.slice(0, 2)).toEqual(['[image]', 'Cơ năng: 5 J.']);
+            expect(lines.at(-1)).toBe('(Lời giải do AI hỗ trợ biên soạn.)');
+            expect(lines.filter(line => /^[a-d]\)/.test(line)).map(line => line[0])).toEqual(['a', 'b', 'c', 'd']);
+            for (const n of [0, 1, 2, 3]) expect(solution).toContain('abcd'[at(n)] + ') ' + (n % 2 ? 'Sai' : 'Đúng') + '. Giải số ' + n);
+            expect(solution).toContain('Hình a cho biết lực.');
+            expect(solution).toContain('xem ý ' + 'abcd'[at(1)] + '.');
+            expect(statements![at(3)].claim).toContain('ở ý ' + 'abcd'[at(1)]);
+            expect(solutionImages!.map(image => image.svg)).toEqual(['chung', ...(at(1) < at(2) ? ['của số 1', 'của số 2'] : ['của số 2', 'của số 1'])]);
+        }
+        expect(moved).toBeGreaterThan(0);
+    });
+
+    it('keeps the statement order when the solution cannot be split by statement', () => {
+        const question: SelectedQuestionItem = { ...trueFalse(1), solution: 'a) Đúng.\nb) và c) Sai.\nd) Sai.' };
+        for (const variant of shuffleExam([question], { ...options, statements: true })) expect(variant.parts.dung_sai[0].question).toEqual(question);
+    });
+
     it('keeps written questions last, in order and out of the answer sheet in every code', () => {
         const written = (index: number): SelectedQuestionItem => ({ id: 'w' + index, questionNo: 'Câu ' + index, qText: 'Tự luận ' + index, type: 'written',
             statements: [{ label: 'a', claim: 'Tính', marking: [{ text: 'Đúng', points: 1.5 }] }] });
