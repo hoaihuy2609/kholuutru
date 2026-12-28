@@ -705,6 +705,8 @@ const STUDIO_CSS = `
     :where(.studio) .paperArea>p { margin-bottom: 15px; }
     .studio dialog { letter-spacing: -.12px; background: #f8f9fd; }
     .studio dialog header { padding: 15px 20px; }
+    .studio dialog.right-0 header { padding: 4px 12px 4px 20px; }
+    .studio dialog.right-0 header button { width: 32px; height: 32px; }
     .studio dialog button.bg-amber-800, .studio dialog .bg-amber-900 { background: var(--purple); }
     .studio dialog .text-amber-900, .studio dialog .text-amber-800 { color: var(--dark); }
     .studio dialog .bg-amber-50 { background: var(--sv); }
@@ -906,6 +908,7 @@ const STUDIO_CSS = `
             align-items: center;
         }
         :where(.studio) .clearCell { flex-shrink: 0; }
+        .studio dialog.right-0 header button { width: 44px; }
         :where(.studio) .studioImageBar input[type=range] { top: -10px; }
     }
     @media (max-width: 560px) {
