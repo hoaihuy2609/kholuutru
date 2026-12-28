@@ -1,4 +1,5 @@
 import type { SelectedQuestionItem } from '../services/examLatexService';
+import { studyImageKey } from './studyImages';
 
 /**
  * Trộn đề: từ một đề gốc tạo nhiều mã đề. Câu chỉ đổi chỗ trong phần của nó (I trắc nghiệm, II Đúng/Sai,
@@ -105,11 +106,44 @@ function shuffleChoices(question: SelectedQuestionItem, random: () => number): S
         solution: remapSolution(question.solution, letterOf) };
 }
 
+/** Chỗ đặt hình trong lời giải: [image] lấy hình kế tiếp, [image:mã] lấy đúng hình có mã đó. */
+const IMAGE_MARK = /\[image(?::([^\]\r\n]+))?\]/gi;
+
+/** Tách lời giải "a) … b) …" thành từng ý; null khi lời giải không ghi đủ các ý theo đúng thứ tự. */
+function splitSolution(text: string, labels: readonly string[]) {
+    const marks = [...text.matchAll(/^[ \t]*([a-zđ])[ \t]*\)[ \t]*/gimu)];
+    if (marks.length !== labels.length || marks.some((mark, index) => mark[1].toLowerCase() !== labels[index].toLowerCase())) return null;
+    const parts = marks.map((mark, index) => text.slice(mark.index! + mark[0].length, marks[index + 1]?.index ?? text.length).trimEnd());
+    // Dòng ghi chú cuối lời giải thuộc về cả câu, không đi theo ý cuối.
+    const note = parts[parts.length - 1].match(/\n[ \t]*\(Lời giải do AI[^\n]*$/u)?.[0] ?? '';
+    parts[parts.length - 1] = parts[parts.length - 1].slice(0, parts[parts.length - 1].length - note.length);
+    return { head: text.slice(0, marks[0].index), parts, note };
+}
+
+/** Trộn các ý; lời giải, hình trong lời giải và chỗ nhắc "ý a" đi theo ý. Lời giải không tách được theo ý thì giữ nguyên thứ tự. */
 function shuffleStatements(question: SelectedQuestionItem, random: () => number): SelectedQuestionItem {
     const statements = question.statements ?? [];
     if (statements.length < 2) return question;
-    const labels = statements.map(statement => statement.label);
-    return { ...question, statements: shuffled(statements, random).map((statement, index) => ({ ...statement, label: labels[index] })) };
+    const labels = statements.map(statement => statement.label.trim().replace(/\)$/, ''));
+    const text = question.solution ?? '';
+    const split = splitSolution(text, labels);
+    if (!split && /^[ \t]*[a-dđ][ \t]*[).]/imu.test(text)) return question;
+    const order = shuffled(statements.map((_, index) => index), random);
+    // order[newIndex] = oldIndex.
+    const letterOf = new Map(order.map((oldIndex, newIndex) => [labels[oldIndex].toLowerCase(), labels[newIndex]]));
+    const refer = (value: string) => value.replace(/((?<!\p{L})(?:ý|mệnh đề|phát biểu)\s+)([a-zđ])(?![\p{L}\p{N}])/giu,
+        (match, prefix: string, letter: string) => prefix + (letterOf.get(letter.toLowerCase()) ?? letter));
+    const result = { ...question, statements: order.map((oldIndex, newIndex) => ({ ...statements[oldIndex],
+        label: statements[newIndex].label, claim: refer(statements[oldIndex].claim ?? '') })) };
+    if (!split) return text ? { ...result, solution: refer(text) } : result;
+    const images = [...(question.solutionImages ?? [])];
+    const take = (value: string) => [...value.matchAll(IMAGE_MARK)].flatMap(mark => {
+        const at = mark[1] ? images.findIndex(image => image.key === studyImageKey(mark[1])) : 0;
+        return at >= 0 ? images.splice(at, 1) : [];
+    });
+    const headImages = take(split.head), partImages = split.parts.map(take);
+    return { ...result, solution: refer(split.head) + order.map((oldIndex, newIndex) => labels[newIndex] + ') ' + refer(split.parts[oldIndex])).join('\n') + split.note,
+        ...(question.solutionImages ? { solutionImages: [...headImages, ...order.flatMap(oldIndex => partImages[oldIndex]), ...images] } : {}) };
 }
 
 /** Đổi chỗ các câu không bị giữ, câu giữ đứng nguyên vị trí. */
