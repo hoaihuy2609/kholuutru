@@ -1,11 +1,13 @@
 import type { BlogPost } from '../../types';
 import { outcomeQuestionFingerprint, readOutcomeQuestions, sameOutcome,
   type OutcomeExport, type OutcomeSource, type OutcomeValue } from './outcomeExchange';
-import { figurePatch, validFigureEdits, type FigureEdit } from './questionFigures';
+import { figurePatch, mainFigure, validFigureEdits, type FigureEdit } from './questionFigures';
+import { normalizeQuestionTable, type QuestionTableData } from './questionTable';
 
-type StatementEdit = { index: number; claim?: string; verdict?: boolean };
+/** Ý Đúng/Sai: lời và đáp án. Ý tự luận: lời và lời từng dòng chấm (đủ số dòng, điểm giữ nguyên). */
+type StatementEdit = { index: number; claim?: string; verdict?: boolean; marking?: string[] };
 type Fields = { question_text?: string; solution?: string; choices?: string[]; correctChoice?: string; statements?: StatementEdit[];
-  figures?: FigureEdit[] };
+  figures?: FigureEdit[]; question_table?: QuestionTableData; image_layout?: 'auto' | 'right' | 'bottom' };
 type StoredFields = Record<string, unknown>;
 export type QuestionCorrectionFile = {
   schema: 'physivault.questions.update.v1'; chapter_id: string; export_id: string;
@@ -17,10 +19,15 @@ export type QuestionCorrection = {
 };
 export type QuestionCorrectionPreview = { changes: QuestionCorrection[]; errors: string[] };
 
-const allowedFields = ['question_text', 'solution', 'choices', 'correctChoice', 'statements', 'figures'];
+const allowedFields = ['question_text', 'solution', 'choices', 'correctChoice', 'statements', 'figures', 'question_table', 'image_layout'];
 const isObject = (value: unknown): value is StoredFields => !!value && typeof value === 'object' && !Array.isArray(value);
 const hasOnly = (value: StoredFields, keys: string[]) => Object.keys(value).every(key => keys.includes(key));
 const validText = (value: unknown) => typeof value === 'string' && !!value.trim() && value.length <= 30000;
+const validTable = (value: unknown) => {
+  const table = normalizeQuestionTable(value);
+  return !!table && hasOnly(value as StoredFields, ['headers', 'rows']) && table.rows.length > 0 && table.rows.length <= 30
+    && table.headers.length <= 12 && [table.headers, ...table.rows].flat().every(cell => cell.length <= 3000);
+};
 const answer = (value: unknown) => typeof value === 'string' && /^[ABCD]$/.test(value);
 
 export function parseQuestionCorrections(text: string): QuestionCorrectionFile {
@@ -42,10 +49,11 @@ export function parseQuestionCorrections(text: string): QuestionCorrectionFile {
       if (!Array.isArray(items) || !items.length || items.length > 4) return false;
       const indices = new Set<number>();
       for (const item of items) {
-        if (!isObject(item) || !hasOnly(item, ['index', 'claim', 'verdict'])
+        if (!isObject(item) || !hasOnly(item, ['index', 'claim', 'verdict', 'marking'])
           || typeof item.index !== 'number' || !Number.isInteger(item.index) || item.index < 0 || item.index > 3
-          || indices.has(item.index) || (!('claim' in item) && !('verdict' in item))
-          || ('claim' in item && !validText(item.claim)) || ('verdict' in item && typeof item.verdict !== 'boolean')) return false;
+          || indices.has(item.index) || (!('claim' in item) && !('verdict' in item) && !('marking' in item))
+          || ('claim' in item && !validText(item.claim)) || ('verdict' in item && typeof item.verdict !== 'boolean')
+          || ('marking' in item && !(Array.isArray(item.marking) && item.marking.length > 0 && item.marking.every(validText)))) return false;
         indices.add(item.index);
       }
       return true;
@@ -56,7 +64,9 @@ export function parseQuestionCorrections(text: string): QuestionCorrectionFile {
       || ('correctChoice' in patch && !answer(patch.correctChoice))
       || ('choices' in patch && (!Array.isArray(patch.choices) || patch.choices.length !== 4 || !patch.choices.every(validText)))
       || ('statements' in patch && !validStatements(patch.statements))
-      || ('figures' in patch && !validFigureEdits(patch.figures))) {
+      || ('figures' in patch && !validFigureEdits(patch.figures))
+      || ('question_table' in patch && !validTable(patch.question_table))
+      || ('image_layout' in patch && !['auto', 'right', 'bottom'].includes(patch.image_layout as string))) {
       throw new Error(`Mã ${entry.question_id} có trường sửa không hợp lệ.`);
     }
   }
@@ -104,17 +114,34 @@ function buildFields(question: StoredFields, input: Fields): FieldChange[] {
   }
   if (statements) {
     const current = question.statements;
-    if (question.type !== 'dung_sai' || !Array.isArray(current)) throw new Error('Câu không có mệnh đề Đúng/Sai.');
+    const written = question.type === 'written';
+    if ((question.type !== 'dung_sai' && !written) || !Array.isArray(current)) throw new Error('Câu không có mệnh đề Đúng/Sai hay ý tự luận.');
     const next = [...current];
-    for (const { index, ...edit } of statements) {
+    for (const { index, marking, ...edit } of statements) {
       const statement = current[index];
       if (!isObject(statement) || String(statement.label).toLowerCase() !== 'abcd'[index]) {
         throw new Error(`Không đối chiếu được mệnh đề ${'abcd'[index]}.`);
       }
+      if (written ? edit.verdict !== undefined : marking) {
+        throw new Error(written ? 'Ý tự luận không có đáp án Đúng/Sai.' : 'Mệnh đề Đúng/Sai không có hướng dẫn chấm.');
+      }
       if (edit.claim !== undefined) checkMedia(statement.claim, edit.claim);
       next[index] = { ...statement, ...edit };
+      if (marking) {
+        const steps = statement.marking;
+        if (!Array.isArray(steps) || steps.length !== marking.length || !steps.every(isObject)) {
+          throw new Error(`Hướng dẫn chấm của ý ${'abcd'[index]} không cùng số dòng với câu trong kho.`);
+        }
+        steps.forEach((step, line) => checkMedia(step.text, marking[line]));
+        next[index] = { ...next[index] as StoredFields, marking: steps.map((step, line) => ({ ...step, text: marking[line] })) };
+      }
     }
     patch.statements = next;
+  }
+  if (input.question_table && !normalizeQuestionTable(question.question_table)) throw new Error('Câu không có bảng để sửa.');
+  if (input.image_layout) {
+    const { svg, url, file_id } = mainFigure(question);
+    if (!svg && !url && !file_id) throw new Error('Câu không có hình chính để đổi chỗ đặt.');
   }
   if (input.question_text !== undefined) checkMedia(question.question_text, input.question_text);
   if (input.solution !== undefined) {
