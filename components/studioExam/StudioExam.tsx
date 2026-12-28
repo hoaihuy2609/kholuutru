@@ -395,7 +395,6 @@ const STUDIO_CSS = `
     :where(.studio) .status,
     :where(.studio) .status span,
     :where(.studio) .focusHead,
-    :where(.studio) .counter,
     :where(.studio) .jump,
     :where(.studio) .jump button,
     :where(.studio) .distribution ul,
@@ -659,18 +658,8 @@ const STUDIO_CSS = `
     }
     :where(.studio) .focusHead { gap: 7px; font-size: 13px; color: #36356b; }
     :where(.studio) .focusHead strong { font-weight: 630; line-height: 1.45; }
-    :where(.studio) .counter {
-        margin-left: auto;
-        flex-shrink: 0;
-        border: 1px solid #d9dcf0;
-        background: #fff;
-        border-radius: 7px;
-        overflow: hidden;
-        box-shadow: 0 1px 1px #46518a05;
-    }
-    :where(.studio) .counter button { color: #4542bf; padding: 7px; }
-    :where(.studio) .counter button:enabled:hover, :where(.studio) .jump button:hover { background: #e9e8ff; }
-    :where(.studio) .counter output { min-width: 43px; text-align: center; font-size: 12px; font-weight: 650; }
+    :where(.studio) .focusHead .clearCell { margin-left: auto; }
+    :where(.studio) .jump button:hover { background: #e9e8ff; }
     :where(.studio) .jump { gap: 6px; font-size: 12px; color: var(--sub); }
     :where(.studio) .jump button {
         font-weight: 560;
@@ -910,7 +899,6 @@ const STUDIO_CSS = `
         :where(.studio) .focusBox { display: grid; grid-template-rows: 46px minmax(44px,auto); gap: 6px; grid-template-columns: minmax(0,1fr); }
         :where(.studio) .focusHead { gap: 4px; }
         :where(.studio) .focusHead strong { line-height: 1.25; min-width: 0; text-wrap: balance; }
-        :where(.studio) .counter button,
         :where(.studio) .clearCell {
             width: 44px;
             justify-content: center;
@@ -933,7 +921,6 @@ const STUDIO_CSS = `
     @media (max-width: 365px) {
         :where(.studio) .matrix .status { order: 1; width: 100%; margin-left: 0; }
         :where(.studio) .focusHead strong { font-size: 11px; }
-        :where(.studio) .counter output { min-width: 36px; }
         :where(.studio) .jump button { padding-inline: 6px; }
         :where(.studio) .jump:has(.links button:nth-child(4)) button { padding-inline: 3px; }
         :where(.studio) .secTitle h2 button { gap: 3px; }

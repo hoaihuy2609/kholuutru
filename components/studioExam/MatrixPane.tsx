@@ -153,17 +153,6 @@ export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelec
             <section className="focusBox" aria-live="polite">
               <div className="focusHead" title={selectedLabel || undefined}>
                 <strong>{selectedLabel || 'Chưa chọn ô'}</strong>
-                <div className="counter">
-                  <button type="button" aria-label={selectedLabel ? 'Bớt câu: ' + selectedLabel : 'Bớt câu'}
-                    disabled={!sel || !inCell.length} onClick={() => sel && onCell(sel.lesson, sel.col, inCell.length - 1)}>
-                    <Minus size={15} />
-                  </button>
-                  <output>{sel ? inCell.length + ' câu' : '—'}</output>
-                  <button type="button" aria-label={selectedLabel ? 'Thêm câu: ' + selectedLabel : 'Thêm câu'}
-                    disabled={!sel || inCell.length >= MAX_COUNT} onClick={() => sel && onCell(sel.lesson, sel.col, inCell.length + 1)}>
-                    <Plus size={15} />
-                  </button>
-                </div>
                 <button type="button" className="clearCell" aria-label="Bỏ chọn ô" disabled={!sel} onClick={() => onSelect(undefined)}><X size={16} /></button>
               </div>
               <div className="jump">
