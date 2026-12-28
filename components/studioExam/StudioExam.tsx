@@ -480,7 +480,7 @@ const STUDIO_CSS = `
     /* Chia đôi: bản đặc tả bên trái, đề bên phải, mỗi bên cuộn riêng. */
     @media (min-width: 900px) {
         .studio .withExam { grid-template-columns: minmax(0,55fr) minmax(0,45fr); }
-        .studio .withExam .desk { padding-inline: 16px; height: calc(100dvh - var(--top)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #c3c9d8 transparent; }
+        .studio .withExam .desk { --spec-top: 0px; padding-inline: 16px; height: calc(100dvh - var(--top)); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #c3c9d8 transparent; }
         .studio .side.beside { border-right: 0; border-left: 1px solid #cdd3e2; }
     }
     .studio .side.beside { padding: 0 14px 28px; background: var(--canvas); overflow-anchor: auto; }
@@ -677,7 +677,7 @@ const STUDIO_CSS = `
     :where(.studio) .wipe:enabled:hover { background: #ffedeb; border-color: #f3c6c1; color: #ad3231; }
     :where(.studio) .wipe:disabled { opacity: .4; }
     :where(.studio) .structure .autoExplain { margin-left: auto; }
-    :where(.studio) .desk { min-width: 0; padding: 0 var(--gap) 40px; }
+    :where(.studio) .desk { --spec-top: var(--top); min-width: 0; padding: 0 var(--gap) 40px; }
     :where(.studio) .paperArea { max-width: 1210px; margin: auto; }
     :where(.studio) .context {
         position: sticky;

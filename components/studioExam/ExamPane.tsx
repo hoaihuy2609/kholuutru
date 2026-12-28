@@ -357,7 +357,7 @@ export function ExamPane({ bar, selectedImage, bank, exam, config, partPoints, v
 const PRINT_TEXT = 14, SCREEN_TEXT = 16.6;
 /** Bề rộng tờ đặc tả trên máy tính, trước khi phóng. Hẹp hơn mức nhỏ nhất thì các cột số bị ngắt giữa chữ. */
 const specWidth = (room: number) => Math.round(Math.min(1000, Math.max(690, room * PRINT_TEXT / SCREEN_TEXT)));
-/** Bản đặc tả trên máy tính: lề hẹp hơn bản in, các cột chỉ có số thu lại, để cả bảng phóng to được cho dễ đọc. Bản in không đổi. */
+/** Bản đặc tả trên máy tính: lề hẹp hơn bản in, các cột chỉ có số thu lại, để cả bảng phóng to được cho dễ đọc; cuộn xuống thì đầu bảng đứng yên. Bản in không đổi. */
 const largeSpec = (width: number, types: number) => {
     const table = width - 20, wide = Math.max(0, table - 670);
     const level = Math.min(58, (table - 222 - wide * .5) / (types * 3 + 3)), count = Math.min(60, (296 + wide * .3) / (types * 2));
@@ -366,7 +366,12 @@ th,td{padding:4px 1px!important}th.left,td.left,td.outcome{padding:4px 4px!impor
 .blueprint thead tr:last-child th{padding:4px 0!important;font-size:12px;letter-spacing:-.1px}.specification thead tr:last-child th{padding:4px 0!important;font-size:12px;letter-spacing:-.1px}
 .blueprint tbody:not(.totals) th.left{font-size:13.5px}
 .blueprint col{width:${level}px!important}.blueprint col:first-child{width:22px!important}.blueprint col:nth-child(2){width:${60 + wide * .1}px!important}.blueprint col:nth-child(3){width:auto!important}.blueprint col:last-child{width:36px!important}
-.specification col{width:${count}px!important}.specification col:first-child{width:30px!important}.specification col:nth-child(2){width:${76 + wide * .15}px!important}.specification col:nth-child(3){width:auto!important}`;
+.specification col{width:${count}px!important}.specification col:first-child{width:30px!important}.specification col:nth-child(2){width:${76 + wide * .15}px!important}.specification col:nth-child(3){width:auto!important}
+:host{overflow:visible}
+.specification thead{position:sticky;top:calc(var(--spec-top,0px) / var(--paper-zoom,1));z-index:3}
+.specification thead,.specification thead tr:first-child th{background-color:#e0f2f1}
+.specification thead th{outline:1px solid #73849c;outline-offset:-.5px}
+.specification thead::after{content:'';position:absolute;inset:auto 0 -5px;height:5px;background:linear-gradient(#1a244a1f,transparent);pointer-events:none}`;
 };
 
 function SpecPaper({ exam, active, large, onOutcome, onJump }: { exam: Exam; /** Phóng to cho dễ đọc (máy tính). */ large: boolean; /** Câu đang xem ở tờ đề bên cạnh: mã của câu sáng lên trong bảng. */ active?: string; onOutcome: (keys: string[], text: string) => void; onJump: (id: string) => void }) {
@@ -412,8 +417,9 @@ function SpecPaper({ exam, active, large, onOutcome, onJump }: { exam: Exam; /**
         // Bấm câu ở tờ đề mà mã của câu đang khuất thì cuộn bảng tới; đang thấy thì bảng đứng yên.
         const small = narrow(), top = small ? 150 : 52, bottom = small ? innerHeight * 0.42 : innerHeight;
         const spots = mine.map(ref => ref.getBoundingClientRect());
-        // Máy tính: mã ló ra một phần cũng là đang thấy, để bấm mã ở sát mép thì bảng không chạy.
-        if (spots.some(spot => small ? spot.top >= top && spot.bottom <= bottom : spot.bottom > top && spot.top < bottom)) return;
+        // Máy tính: mã ló ra một phần cũng là đang thấy, để bấm mã ở sát mép thì bảng không chạy; mã nằm sau đầu bảng đứng yên thì là khuất.
+        const under = small ? top : Math.max(top, pageRef.current!.querySelector('.specification thead')?.getBoundingClientRect().bottom ?? top);
+        if (spots.some(spot => small ? spot.top >= top && spot.bottom <= bottom : (spot.top + spot.bottom) / 2 > under && spot.top < bottom)) return;
         ((!small && (pageRef.current!.getRootNode() as ShadowRoot).host.closest('.desk')) || window).scrollBy({ top: (spots[0].top + spots[0].bottom) / 2 - (top + bottom) / 2, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
     }, [active, parts.body]);
     return <div ref={frame}><Paper css={parts.css + MARGIN_CSS + '.page{box-sizing:border-box!important}' + (width ? largeSpec(width, exam.doc.formats.length) : '')} html={parts.body} natural={width || 1130} decorate={decorate} label="Ma trận và bản đặc tả" /></div>;
