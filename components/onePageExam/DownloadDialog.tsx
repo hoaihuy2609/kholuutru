@@ -1,17 +1,20 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { ArrowLeft, Check, ChevronDown, Copy, Download, FileText, KeyRound, Pencil, Printer, Shuffle, Table2 } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, Copy, Download, FileText, FolderDown, KeyRound, Pencil, Shuffle, Table2 } from 'lucide-react';
 import { DEFAULT_EXAM_STYLE, downloadTexFile, examPrintDocument, generateExamLatex, openInOverleaf, type ExamStyleConfig } from '../../src/services/examLatexService';
 import { matrixExportHtml } from '../../src/utils/matrixExportPrint';
 import { examCodes, MAX_EXAM_VARIANTS, SHUFFLE_PARTS, isFixedPart, shuffleExam } from '../../src/utils/examShuffle';
+import { safeName, saveFile, zipFiles } from '../../src/utils/saveFile';
 import { TYPES, type Exam } from '../../src/utils/onePageExam';
 import { answerBody, EXAM_CSS, examBody, Paper, printJobs, specParts, variantsBody, withPartPoints, type PrintJob } from './Paper';
 import { button, card, field, Modal, primary, Stepper, Toggle, vn } from './controls';
 
-export interface Extra { assessmentTime: string; scope: string; partPoints: boolean; detailed: boolean; /** Nhiều mã đề: bản Word của đề tách mỗi mã một file. */ splitWord?: boolean }
+export interface Extra { assessmentTime: string; scope: string; partPoints: boolean; detailed: boolean; /** Nhiều mã đề: bản Word của đề tách mỗi mã một file; bỏ trống là có tách. */ splitWord?: boolean }
 export interface Mix { count: number; questions: boolean; choices: boolean; statements: boolean; seed: number; keep: Record<string, string> }
 type File = 'de' | 'dapan' | 'matran';
 
 const PREVIEW_CSS = EXAM_CSS + ':host{display:block}.page{background:#fff;position:relative;margin:0 auto!important;box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 1px #e7e5e4}[style*="page-break-before: always"],[style*="break-before: page"]{border-top:1px dashed #a8a29e;padding-top:18mm}';
+/** Thư mục của từng loại file khi tải chung một file nén. */
+const FOLDERS: Record<File, string> = { de: '1. Đề kiểm tra', dapan: '2. Đáp án và hướng dẫn chấm', matran: '3. Ma trận và bản đặc tả' };
 /** Mỗi file một phần tùy chỉnh riêng, chỉ hiện phần của file đang xem. */
 const EXTRAS: Record<File, string> = { de: 'Tùy chỉnh đề', dapan: 'Tùy chỉnh đáp án', matran: 'Tùy chỉnh ma trận, đặc tả' };
 const column = 'min-[900px]:overflow-y-auto min-[900px]:overscroll-contain ', tall = 'min-[900px]:max-h-[calc(100dvh-93px)]', taller = 'min-[900px]:max-h-[calc(100dvh-32px)]';
@@ -53,25 +56,23 @@ export function DownloadDialog({ exam, scale, gaps, config, shown, setConfig, ex
         setBusy(true);
         try { if (!await printJobs(list)) setBlocked(true); } finally { setBusy(false); }
     };
-    /** Bản Word dựng từ đúng trang in của file đó, để giáo viên sửa tiếp. Tách mã đề thì mỗi mã một file, tải liền nhau trong một lần bấm. */
-    const word = async (key: File) => {
+    const split = variants.length > 0 && extra.splitWord !== false;
+    /** Các file Word của một dòng, dựng từ đúng trang in của dòng đó để giáo viên sửa tiếp. */
+    const wordPages = (key: File) => key === 'de' && split
+        ? variants.map(({ code, questions }) => ({ key, label: 'Mã đề ' + code, html: examPrintDocument(examBody(questions, { ...style, examCode: code })) }))
+        : [{ key, label: { de: variants.length ? variants.length + ' mã đề' : 'Mã đề ' + shown.examCode, dapan: 'Đáp án', matran: 'Ma trận và đặc tả' }[key], html: jobs[key]().html }];
+    /** Một file thì tải thẳng; nhiều file thì nén thành một file .zip, tải cả ba dòng thì mỗi dòng một thư mục. */
+    const word = async (keys: File[]) => {
         setBusy(true); setWordFailed(false);
         try {
-            const pages = key === 'de' && variants.length && extra.splitWord
-                ? variants.map(({ code, questions }) => ({ title: name + ' - Mã đề ' + code, html: examPrintDocument(examBody(questions, { ...style, examCode: code })) }))
-                : [{ title: name + { de: variants.length ? ' - ' + variants.length + ' mã đề' : ' - Mã đề ' + shown.examCode, dapan: ' - Đáp án', matran: ' - Ma trận và đặc tả' }[key], html: jobs[key]().html }];
             const [{ htmlToWord }, { WORD_PAGES }] = await Promise.all([import('../../src/utils/htmlToWord'), import('../../src/utils/wordDocument')]);
-            // Dựng xong hết rồi mới tải, để hỏng một mã thì báo lỗi chứ không tải thiếu.
-            const done: { title: string; blob: Blob }[] = [];
-            for (const { title, html } of pages) done.push({ title, blob: await htmlToWord(html, title, key === 'matran' ? WORD_PAGES.ngang : WORD_PAGES.doc) });
-            for (const [index, { title, blob }] of done.entries()) {
-                if (index) await new Promise(resolve => setTimeout(resolve, 400));
-                const url = URL.createObjectURL(blob);
-                const link = Object.assign(document.createElement('a'), { href: url, download: title.replace(/[\\/:*?"<>|]+/g, ' ') + '.docx' });
-                document.body.append(link); link.click(); link.remove();
-                // Giữ lâu vì trình duyệt có thể còn chờ người dùng bấm Cho phép tải nhiều file.
-                setTimeout(() => URL.revokeObjectURL(url), 600_000);
+            const done: { path: string; title: string; blob: Blob }[] = [];
+            for (const { key, label, html } of keys.flatMap(wordPages)) {
+                const title = name + ' - ' + label;
+                done.push({ title, path: (keys.length > 1 ? FOLDERS[key] + '/' : '') + safeName(label) + '.docx', blob: await htmlToWord(html, title, key === 'matran' ? WORD_PAGES.ngang : WORD_PAGES.doc) });
             }
+            if (done.length === 1) saveFile(done[0].blob, done[0].title, '.docx');
+            else saveFile(await zipFiles(done), name + (keys.length > 1 ? '' : ' - ' + done.length + ' mã đề'), '.zip');
         } catch (error) { console.error(error); setWordFailed(true); } finally { setBusy(false); }
     };
     const files: { key: File; title: string; text: string; icon: typeof FileText }[] = [
@@ -92,8 +93,14 @@ export function DownloadDialog({ exam, scale, gaps, config, shown, setConfig, ex
                     {Math.abs(doc.totalScore - scale) > 1e-6 && <strong>Đề đang có {vn(doc.totalScore)} điểm, chưa đúng thang {vn(scale)} điểm. </strong>}
                     {(gaps.missing || gaps.surplus) && <>So với bảng số câu, ma trận {[gaps.missing && 'còn thiếu ' + gaps.missing, gaps.surplus && 'đang dư ' + gaps.surplus].filter(Boolean).join('; ')}. </>}Vẫn tải được, muốn sửa thì đóng hộp này.</p>}
                 <section className={card} aria-labelledby="b3-tai">
-                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 px-4 py-3"><h3 id="b3-tai" className="font-bold">3 file của đề này</h3>
-                        <button type="button" className={primary} disabled={busy || !items.length} onClick={() => void print([jobs.de(), jobs.dapan(), jobs.matran()])}><Printer aria-hidden="true" className="size-4" />{busy ? 'Đang mở trang in…' : 'Tải cả 3 file'}</button></div>
+                    {/* Cùng khung với ba dòng dưới nên nút thẳng cột với các nút Word. */}
+                    <div className="flex items-center gap-3 border-b border-stone-200 px-4 py-3">
+                        <FolderDown aria-hidden="true" className="size-5 shrink-0 text-amber-800" />
+                        <div className="grid min-w-0 flex-1 grid-cols-3 items-center gap-2 [&>button]:whitespace-nowrap [&>button]:px-1">
+                            <div className="col-span-2 min-w-0"><h3 id="b3-tai" className="text-sm font-bold" aria-live="polite">{busy ? 'Đang tạo file…' : 'Tải cả 3 file'}</h3><p className="text-xs text-stone-600">Gộp trong một file .zip</p></div>
+                            <button type="button" className={primary} disabled={busy || !items.length} title="Tải một file .zip có đủ 3 thư mục" onClick={() => void word(['de', 'dapan', 'matran'])}><Download aria-hidden="true" className="size-4" />Word</button>
+                        </div>
+                    </div>
                     <ul>{files.map(({ key, title, text: note, icon: Icon }) => <li key={key} className={'flex gap-3 border-t border-stone-100 px-4 py-3 first:border-t-0 ' + (view === key ? 'bg-amber-50' : '')}>
                         <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-amber-800" />
                         {/* Ba dòng cùng một kiểu: tên ở trên, nút ở dưới; nút rộng bằng nhau nên thẳng cột từ trên xuống. */}
@@ -101,9 +108,9 @@ export function DownloadDialog({ exam, scale, gaps, config, shown, setConfig, ex
                             <div className="mt-2.5 grid grid-cols-3 gap-2 [&>button]:whitespace-nowrap [&>button]:px-1">
                                 <button type="button" aria-pressed={view === key} className={button} onClick={() => setView(key)}>{view === key ? 'Đang xem' : 'Xem'}</button>
                                 <button type="button" className={button} disabled={busy || !items.length} onClick={() => void print([jobs[key]()])}><Download aria-hidden="true" className="size-4" />PDF</button>
-                                <button type="button" className={button} disabled={busy || !items.length} title="Tải file Word để sửa tiếp" onClick={() => void word(key)}><Download aria-hidden="true" className="size-4" />Word</button>
+                                <button type="button" className={button} disabled={busy || !items.length} title="Tải file Word để sửa tiếp" onClick={() => void word([key])}><Download aria-hidden="true" className="size-4" />Word</button>
                             </div></div></li>)}</ul>
-                    <p className="border-t border-stone-200 px-4 py-2.5 text-xs text-stone-600">Bấm PDF thì hộp thoại in hiện ra, ở mục máy in chọn “Lưu dưới dạng PDF”. Bấm Word thì file tải thẳng về máy.</p>
+                    <p className="border-t border-stone-200 px-4 py-2.5 text-xs text-stone-600">Bấm PDF thì hộp thoại in hiện ra, ở mục máy in chọn “Lưu dưới dạng PDF”. Bấm Word thì file tải thẳng về máy, có nhiều file thì nén thành một file .zip.</p>
                     {wordFailed && <p role="alert" className="border-t border-stone-200 px-4 py-2.5 text-sm font-semibold text-amber-900">Chưa tạo được file Word. Thử bấm lại, hoặc tải bản PDF.</p>}
                 </section>
                 <section className={card + ' space-y-3 p-4'}><div className="flex items-start justify-between gap-3"><div className="min-w-0 text-sm"><h3 className="font-bold">Đầu đề</h3>
@@ -111,7 +118,7 @@ export function DownloadDialog({ exam, scale, gaps, config, shown, setConfig, ex
                     <button type="button" className={button} onClick={() => setEditing(true)}><Pencil aria-hidden="true" className="size-4" />Sửa</button></div>
                     <div className="flex items-center justify-between gap-3 border-t border-stone-200 pt-3 text-sm"><span><strong>Số mã đề</strong><span className="block text-xs text-stone-600">{mix.count > 1 ? 'Tự trộn thành mã ' + examCodes(shown.examCode, mix.count).join(', ') : 'Tăng lên thì web tự trộn đề'}</span></span>
                         <Stepper label="Số mã đề" value={mix.count} min={1} max={MAX_EXAM_VARIANTS} onChange={value => setMix({ count: value })} /></div>
-                    {mix.count > 1 && <Toggle checked={Boolean(extra.splitWord)} onChange={value => setExtra({ splitWord: value })} label="Mỗi mã một file Word" hint={extra.splitWord ? 'Bấm Word ở dòng Đề kiểm tra thì tải về ' + mix.count + ' file. Trình duyệt hỏi thì chọn Cho phép' : 'Tắt thì các mã nằm chung một file'} />}
+                    {mix.count > 1 && <Toggle checked={extra.splitWord !== false} onChange={value => setExtra({ splitWord: value })} label="Mỗi mã một file Word" hint={extra.splitWord !== false ? mix.count + ' file nằm trong một file .zip' : 'Các mã nằm chung một file Word'} />}
                 </section>
 
                 <details className={card + ' group'}>
