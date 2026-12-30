@@ -13,8 +13,8 @@ export interface Mix { count: number; questions: boolean; choices: boolean; stat
 type File = 'de' | 'dapan' | 'matran';
 
 const PREVIEW_CSS = EXAM_CSS + ':host{display:block}.page{background:#fff;position:relative;margin:0 auto!important;box-shadow:0 1px 3px rgba(0,0,0,.12),0 0 0 1px #e7e5e4}[style*="page-break-before: always"],[style*="break-before: page"]{border-top:1px dashed #a8a29e;padding-top:18mm}';
-/** Thư mục của từng loại file khi tải chung một file nén. */
-const FOLDERS: Record<File, string> = { de: '1. Đề kiểm tra', dapan: '2. Đáp án và hướng dẫn chấm', matran: '3. Ma trận và bản đặc tả' };
+/** Tên từng loại khi tải chung một file nén: tên thư mục nếu loại đó có nhiều file, tên file nếu chỉ có một. */
+const ZIP_NAMES: Record<File, string> = { de: '1. Đề kiểm tra', dapan: '2. Đáp án và hướng dẫn chấm', matran: '3. Ma trận và bản đặc tả' };
 /** Mỗi file một phần tùy chỉnh riêng, chỉ hiện phần của file đang xem. */
 const EXTRAS: Record<File, string> = { de: 'Tùy chỉnh đề', dapan: 'Tùy chỉnh đáp án', matran: 'Tùy chỉnh ma trận, đặc tả' };
 const column = 'min-[900px]:overflow-y-auto min-[900px]:overscroll-contain ', tall = 'min-[900px]:max-h-[calc(100dvh-93px)]', taller = 'min-[900px]:max-h-[calc(100dvh-32px)]';
@@ -61,15 +61,16 @@ export function DownloadDialog({ exam, scale, gaps, config, shown, setConfig, ex
     const wordPages = (key: File) => key === 'de' && split
         ? variants.map(({ code, questions }) => ({ key, label: 'Mã đề ' + code, html: examPrintDocument(examBody(questions, { ...style, examCode: code })) }))
         : [{ key, label: { de: variants.length ? variants.length + ' mã đề' : 'Mã đề ' + shown.examCode, dapan: 'Đáp án', matran: 'Ma trận và đặc tả' }[key], html: jobs[key]().html }];
-    /** Một file thì tải thẳng; nhiều file thì nén thành một file .zip, tải cả ba dòng thì mỗi dòng một thư mục. */
+    /** Một file thì tải thẳng; nhiều file thì nén thành một file .zip; tải cả ba dòng thì chỉ dòng có nhiều file mới có thư mục. */
     const word = async (keys: File[]) => {
         setBusy(true); setWordFailed(false);
         try {
             const [{ htmlToWord }, { WORD_PAGES }] = await Promise.all([import('../../src/utils/htmlToWord'), import('../../src/utils/wordDocument')]);
             const done: { path: string; title: string; blob: Blob }[] = [];
-            for (const { key, label, html } of keys.flatMap(wordPages)) {
+            for (const { key, label, html, alone } of keys.flatMap(key => wordPages(key).map((page, _, all) => ({ ...page, alone: all.length === 1 })))) {
                 const title = name + ' - ' + label;
-                done.push({ title, path: (keys.length > 1 ? FOLDERS[key] + '/' : '') + safeName(label) + '.docx', blob: await htmlToWord(html, title, key === 'matran' ? WORD_PAGES.ngang : WORD_PAGES.doc) });
+                const path = keys.length === 1 ? safeName(label) : alone ? safeName(ZIP_NAMES[key] + (key === 'de' ? ' - ' + label : '')) : ZIP_NAMES[key] + '/' + safeName(label);
+                done.push({ title, path: path + '.docx', blob: await htmlToWord(html, title, key === 'matran' ? WORD_PAGES.ngang : WORD_PAGES.doc) });
             }
             if (done.length === 1) saveFile(done[0].blob, done[0].title, '.docx');
             else saveFile(await zipFiles(done), name + (keys.length > 1 ? '' : ' - ' + done.length + ' mã đề'), '.zip');
@@ -98,7 +99,7 @@ export function DownloadDialog({ exam, scale, gaps, config, shown, setConfig, ex
                         <FolderDown aria-hidden="true" className="size-5 shrink-0 text-amber-800" />
                         <div className="grid min-w-0 flex-1 grid-cols-3 items-center gap-2 [&>button]:whitespace-nowrap [&>button]:px-1">
                             <div className="col-span-2 min-w-0"><h3 id="b3-tai" className="text-sm font-bold" aria-live="polite">{busy ? 'Đang tạo file…' : 'Tải cả 3 file'}</h3><p className="text-xs text-stone-600">Gộp trong một file .zip</p></div>
-                            <button type="button" className={primary} disabled={busy || !items.length} title="Tải một file .zip có đủ 3 thư mục" onClick={() => void word(['de', 'dapan', 'matran'])}><Download aria-hidden="true" className="size-4" />Word</button>
+                            <button type="button" className={primary} disabled={busy || !items.length} title="Tải một file .zip có đủ đề, đáp án, ma trận" onClick={() => void word(['de', 'dapan', 'matran'])}><Download aria-hidden="true" className="size-4" />Word</button>
                         </div>
                     </div>
                     <ul>{files.map(({ key, title, text: note, icon: Icon }) => <li key={key} className={'flex gap-3 border-t border-stone-100 px-4 py-3 first:border-t-0 ' + (view === key ? 'bg-amber-50' : '')}>
