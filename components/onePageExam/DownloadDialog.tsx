@@ -7,7 +7,7 @@ import { TYPES, type Exam } from '../../src/utils/onePageExam';
 import { answerBody, EXAM_CSS, examBody, Paper, printJobs, specParts, variantsBody, withPartPoints, type PrintJob } from './Paper';
 import { button, card, field, Modal, primary, Stepper, Toggle, vn } from './controls';
 
-export interface Extra { assessmentTime: string; scope: string; partPoints: boolean; detailed: boolean }
+export interface Extra { assessmentTime: string; scope: string; partPoints: boolean; detailed: boolean; /** Nhiều mã đề: bản Word của đề tách mỗi mã một file. */ splitWord?: boolean }
 export interface Mix { count: number; questions: boolean; choices: boolean; statements: boolean; seed: number; keep: Record<string, string> }
 type File = 'de' | 'dapan' | 'matran';
 
@@ -53,16 +53,25 @@ export function DownloadDialog({ exam, scale, gaps, config, shown, setConfig, ex
         setBusy(true);
         try { if (!await printJobs(list)) setBlocked(true); } finally { setBusy(false); }
     };
-    /** Bản Word dựng từ đúng trang in của file đó, để giáo viên sửa tiếp. */
+    /** Bản Word dựng từ đúng trang in của file đó, để giáo viên sửa tiếp. Tách mã đề thì mỗi mã một file, tải liền nhau trong một lần bấm. */
     const word = async (key: File) => {
         setBusy(true); setWordFailed(false);
         try {
-            const title = name + { de: variants.length ? ' - ' + variants.length + ' mã đề' : ' - Mã đề ' + shown.examCode, dapan: ' - Đáp án', matran: ' - Ma trận và đặc tả' }[key];
+            const pages = key === 'de' && variants.length && extra.splitWord
+                ? variants.map(({ code, questions }) => ({ title: name + ' - Mã đề ' + code, html: examPrintDocument(examBody(questions, { ...style, examCode: code })) }))
+                : [{ title: name + { de: variants.length ? ' - ' + variants.length + ' mã đề' : ' - Mã đề ' + shown.examCode, dapan: ' - Đáp án', matran: ' - Ma trận và đặc tả' }[key], html: jobs[key]().html }];
             const [{ htmlToWord }, { WORD_PAGES }] = await Promise.all([import('../../src/utils/htmlToWord'), import('../../src/utils/wordDocument')]);
-            const url = URL.createObjectURL(await htmlToWord(jobs[key]().html, title, key === 'matran' ? WORD_PAGES.ngang : WORD_PAGES.doc));
-            const link = Object.assign(document.createElement('a'), { href: url, download: title.replace(/[\\/:*?"<>|]+/g, ' ') + '.docx' });
-            document.body.append(link); link.click(); link.remove();
-            setTimeout(() => URL.revokeObjectURL(url), 10_000);
+            // Dựng xong hết rồi mới tải, để hỏng một mã thì báo lỗi chứ không tải thiếu.
+            const done: { title: string; blob: Blob }[] = [];
+            for (const { title, html } of pages) done.push({ title, blob: await htmlToWord(html, title, key === 'matran' ? WORD_PAGES.ngang : WORD_PAGES.doc) });
+            for (const [index, { title, blob }] of done.entries()) {
+                if (index) await new Promise(resolve => setTimeout(resolve, 400));
+                const url = URL.createObjectURL(blob);
+                const link = Object.assign(document.createElement('a'), { href: url, download: title.replace(/[\\/:*?"<>|]+/g, ' ') + '.docx' });
+                document.body.append(link); link.click(); link.remove();
+                // Giữ lâu vì trình duyệt có thể còn chờ người dùng bấm Cho phép tải nhiều file.
+                setTimeout(() => URL.revokeObjectURL(url), 600_000);
+            }
         } catch (error) { console.error(error); setWordFailed(true); } finally { setBusy(false); }
     };
     const files: { key: File; title: string; text: string; icon: typeof FileText }[] = [
@@ -102,6 +111,7 @@ export function DownloadDialog({ exam, scale, gaps, config, shown, setConfig, ex
                     <button type="button" className={button} onClick={() => setEditing(true)}><Pencil aria-hidden="true" className="size-4" />Sửa</button></div>
                     <div className="flex items-center justify-between gap-3 border-t border-stone-200 pt-3 text-sm"><span><strong>Số mã đề</strong><span className="block text-xs text-stone-600">{mix.count > 1 ? 'Tự trộn thành mã ' + examCodes(shown.examCode, mix.count).join(', ') : 'Tăng lên thì web tự trộn đề'}</span></span>
                         <Stepper label="Số mã đề" value={mix.count} min={1} max={MAX_EXAM_VARIANTS} onChange={value => setMix({ count: value })} /></div>
+                    {mix.count > 1 && <Toggle checked={Boolean(extra.splitWord)} onChange={value => setExtra({ splitWord: value })} label="Mỗi mã một file Word" hint={extra.splitWord ? 'Bấm Word ở dòng Đề kiểm tra thì tải về ' + mix.count + ' file. Trình duyệt hỏi thì chọn Cho phép' : 'Tắt thì các mã nằm chung một file'} />}
                 </section>
 
                 <details className={card + ' group'}>
