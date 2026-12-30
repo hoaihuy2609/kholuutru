@@ -4,7 +4,7 @@ import 'katex/dist/katex.min.css';
 import '../../src/fonts/latin-modern/latin-modern.css';
 import { DEFAULT_EXAM_STYLE, type ExamStyleConfig } from '../../src/services/examLatexService';
 import { examImageKey, examImageWidth, type ExamImageWidths } from '../../src/utils/examImageSizes';
-import { balancePlan, canBalance, carryMarks, cellName, cellOf, colOf, deriveExam, LESSONS, loadBank, makeExam, mostEssay, partScore, pickOne, planTotal, priceOf, pointOf, readEssays, selOf, sortIds, twinExam, typeOf, TYPES, COLS, countGaps, type Plan, type Bank, type BankEntry, type Points, type QType, type Ratio, type Sel, type Wanted } from '../../src/utils/onePageExam';
+import { balancePlan, canBalance, carryMarks, cellName, cellOf, colOf, deriveExam, LESSONS, loadBank, makeExam, mostEssay, partScore, pickOne, planTotal, priceOf, pointOf, readEssays, selOf, sortIds, twinExam, typeOf, TYPES, COLS, countGaps, levelShare, type Plan, type Bank, type BankEntry, type Points, type QType, type Ratio, type Sel, type Wanted } from '../../src/utils/onePageExam';
 import { followPrice, type Mark, type Marks } from '../../src/utils/essayMarks';
 import { FRAME, MatrixPane } from './MatrixPane';
 import { ExamPane, type Flash, type View } from './ExamPane';
@@ -207,8 +207,8 @@ function Builder({ bank }: { bank: Bank }) {
         const notes = short.map(item => 'Kho của các bài này: ' + item + '.');
         if (target) {
             const next = deriveExam(bank, sorted, use, { targetScore: scale }, {}, {}).doc;
-            const share = [1, 2, 3].map(level => Math.round(next.levelScores[level] / (next.totalScore || 1) * 1000) / 10);
-            if (share.some((value, index) => Math.abs(value - target[index]) > 2.6)) notes.push('Mức độ gần nhất chọn được là ' + share.join(' / ').replace(/\./g, ',') + ' %.');
+            const share = levelShare([1, 2, 3].map(level => next.levelScores[level])) ?? target;
+            if (share.some((value, index) => Math.abs(value - target[index]) > 0.15)) notes.push('Số câu và điểm này không ra đúng tỉ lệ đó, gần nhất là ' + share.join(' – ').replace(/\./g, ',') + ' %.');
         }
         change({ chosen: sorted }, 'Đã chia giúp ' + ids.length + ' câu vào ma trận.');
         if (notes.length) say(notes.join(' '));
@@ -399,7 +399,6 @@ const STUDIO_CSS = `
     :where(.studio) .jump button,
     :where(.studio) .distribution ul,
     :where(.studio) .distribution li,
-    :where(.studio) .locked,
     :where(.studio) .tune,
     :where(.studio) .clearCell,
     :where(.studio) .wipe {
@@ -537,8 +536,6 @@ const STUDIO_CSS = `
         background: #fff;
     }
     :where(.studio) .points input::placeholder { font-size: 10px; }
-    :where(.studio) .locked { justify-content: center; position: relative; font-weight: 550; color: #64718b; }
-    :where(.studio) .locked svg { position: absolute; right: 16%; color: #8c97ac; }
     :where(.studio) .sum {
         display: grid;
         grid-template-columns: 37% 18% 22% 23%;
@@ -791,7 +788,6 @@ const STUDIO_CSS = `
         }
         :where(.studio) .distribution li { gap: 3px; }
         :where(.studio) .focusHead { font-size: 12px; }
-        :where(.studio) .locked svg { right: 5%; }
         :where(.studio) .sum strong { font-size: 12px; }
         .studio { --pad: 12px; }
     }

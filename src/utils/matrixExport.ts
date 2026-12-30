@@ -27,7 +27,7 @@ export interface MatrixExportSettings {
 export function defaultMatrixExportSettings(): MatrixExportSettings {
     return { title: 'KIỂM TRA ĐỊNH KÌ - VẬT LÍ 10', school: '', duration: 45,
         assessmentTime: '', scope: '', examCode: '', targetScore: 10,
-        points: { trac_nghiem: 0.25, dung_sai: 1, tu_luan: 0.25, written: WRITTEN_POINTS }, periods: {} };
+        points: { trac_nghiem: 0.25, dung_sai: TRUE_FALSE_POINTS, tu_luan: 0.25, written: WRITTEN_POINTS }, periods: {} };
 }
 
 export interface MatrixExportSelection {
@@ -107,6 +107,17 @@ const emptyCounts = (): Record<MatrixExportType, number[]> => ({
 });
 export const matrixExportTopicKey = (chapterId: string, topicId: string) => chapterId + ':' + topicId;
 const round = (value: number) => Math.round((value + Number.EPSILON) * 10000) / 10000;
+
+export type LevelShare = [number, number, number];
+/** Tỉ lệ điểm Nhận biết, Thông hiểu, Vận dụng (%) lấy tới 0,1, ba số cộng lại đúng 100. Ma trận, khung Tùy chỉnh thêm và bản đặc tả cùng đọc từ đây nên luôn giống nhau. */
+export function levelShare(scores: readonly number[]): LevelShare | undefined {
+    const total = scores.reduce((a, b) => a + b, 0);
+    if (!(total > 0)) return undefined;
+    const exact = scores.map(score => score / total * 1000), share = exact.map(value => Math.floor(value + 1e-6));
+    const left = 1000 - share.reduce((a, b) => a + b, 0);
+    exact.map((value, index) => ({ index, rest: value - share[index] })).sort((a, b) => b.rest - a.rest).slice(0, left).forEach(({ index }) => share[index]++);
+    return share.map(value => value / 10) as LevelShare;
+}
 
 /** One assessed unit has exactly one row assignment. Grouping never adds to the totals twice. */
 export function matrixSpecificationRows(units: MatrixExportUnit[]): MatrixSpecificationRow[] {
@@ -197,9 +208,9 @@ export function buildMatrixExport(allocations: MatrixAllocation[], selections: M
             // A question-level outcome does not establish what each part (true-false statement, written part) assesses.
             const outcome = (outcomes[key] ?? selection.statementOutcomes?.[index]
                 ?? (hasParts(slot.type) && !selection.fixedOutcome ? '' : selection.outcome)).trim();
-            // Điểm mỗi câu đặt trên ma trận cho từng ô; Đúng/Sai luôn 1 điểm theo quy định; mỗi ý Tự luận theo hướng dẫn chấm.
+            // Điểm mỗi câu đặt trên ma trận cho từng ô; Đúng/Sai lấy điểm chung của dạng, chia đều cho các ý; mỗi ý Tự luận theo hướng dẫn chấm.
             const rawPoints = slot.type === 'written' ? partPoints(item.statements?.[index])
-                : slot.type === 'dung_sai' ? TRUE_FALSE_POINTS / levels.length : slot.points ?? settings.points[slot.type];
+                : slot.type === 'dung_sai' ? settings.points.dung_sai / levels.length : slot.points ?? settings.points[slot.type];
             const unit: MatrixExportUnit = { key, slotId: slot.id, questionId: item.id,
                 chapterId: slot.chapterId, chapter: slot.chapter, topicId: slot.topicId, topic: slot.topic,
                 type: slot.type, level, reference: 'C' + number + suffix, fullReference: fullReference + suffix,

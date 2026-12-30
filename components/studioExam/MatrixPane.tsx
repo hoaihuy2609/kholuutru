@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, ChevronDown, CircleCheck, ListChecks, LockKeyhole, Minus, PenLine, Plus, Shuffle, SlidersHorizontal, TextCursorInput, Trash2, Wand2, X } from 'lucide-react';
-import { cellName, COLS, countGaps, editPlan, essayPrice, FIXED_POINTS, LESSONS, LEVEL_NAMES, MAX_COUNT, partScore, planTotal, pointOf, priceOf, TYPES, typeOf, type Bank, type Exam, type Plan, type PlanField, type Points, type QType, type Ratio, type Sel, type Wanted } from '../../src/utils/onePageExam';
+import { AlertCircle, ChevronDown, CircleCheck, ListChecks, Minus, PenLine, Plus, Shuffle, SlidersHorizontal, TextCursorInput, Trash2, Wand2, X } from 'lucide-react';
+import { cellName, COLS, countGaps, editPlan, essayPrice, LESSONS, LEVEL_NAMES, levelShare, MAX_COUNT, partScore, planTotal, pointOf, priceOf, TYPES, typeOf, type Bank, type Exam, type Plan, type PlanField, type Points, type QType, type Ratio, type Sel, type Wanted } from '../../src/utils/onePageExam';
 import { button, field, Modal, primary, Stepper, Toggle, vn } from '../onePageExam/controls';
 
 export const FRAME = { wanted: { trac_nghiem: 12, dung_sai: 2, tu_luan: 4, written: 2 } as Wanted, ratio: [40, 30, 30] as Ratio, duration: 45,
@@ -96,8 +96,8 @@ function Structure({ plan, mixed, scale, auto, live, setAuto, onPlan, onZero }: 
         return <tr key={type}>
           <th scope="row"><span><Icon size={16} strokeWidth={1.8}/>{HEADS[type]}</span></th>
           <td>{box('cau',type,'Số câu',plan.wanted[type],1)}</td>
-          <td>{FIXED_POINTS[type]!==undefined?<span className="locked" title="Điểm mỗi câu đúng/sai cố định">1<LockKeyhole size={12}/></span>:box('gia',type,'Điểm mỗi câu',priceShown(type),type==='written'?.25:.05)}</td>
-          <td>{priceShown(type)===undefined?vn(partScore(plan,type,mixed)):box('diem',type,'Điểm cả phần',partScore(plan,type,mixed),FIXED_POINTS[type]??(type==='written'?.5:.25))}</td>
+          <td>{box('gia',type,'Điểm mỗi câu',priceShown(type),type==='written'||type==='dung_sai'?.25:.05)}</td>
+          <td>{priceShown(type)===undefined?vn(partScore(plan,type,mixed)):box('diem',type,'Điểm cả phần',partScore(plan,type,mixed),type==='written'||type==='dung_sai'?.5:.25)}</td>
         </tr>})}</tbody>
       </table>}
       <div className={'sum '+(gap?'mismatch':'')}><span>Tổng</span><strong>{questions} câu</strong><span/><strong>{vn(total)} điểm</strong></div>
@@ -135,6 +135,8 @@ export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelec
     const [showMatrix,show]=useState(true);
     useEffect(()=>{if(sel?.id)show(true)},[sel?.id]);
     const [openExtras,extras]=useState(false);
+    /** Tỉ lệ mức độ đang có của ma trận. Mở khung Tùy chỉnh thêm thì khung hiện đúng tỉ lệ này. */
+    const share = levelShare([1, 2, 3].map(level => doc.levelScores[level]));
     return <div className="board">
         <Structure plan={plan} mixed={mixed} scale={scale} auto={auto} live={live} setAuto={setAuto} onPlan={onPlan} onZero={onZero} />
         <section className="matrix" aria-labelledby="mt-ten">
@@ -145,7 +147,7 @@ export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelec
               {surplus&&<span className="over"><AlertCircle size={15}/>Dư {surplus}</span>}
               {!surplus&&!missing&&<span className="enough"><CircleCheck size={15}/>{exam.items.length?'Đủ '+exam.items.length+'/'+exam.items.length+' câu':'Chưa có câu'}</span>}
             </div>
-            <button className="tune" title="Tùy chỉnh thêm" aria-label="Tùy chỉnh thêm" onClick={()=>extras(true)}><SlidersHorizontal size={17} aria-hidden="true"/>Tùy chỉnh thêm</button>
+            <button className="tune" title="Tùy chỉnh thêm" aria-label="Tùy chỉnh thêm" onClick={()=>{if(share)setRatio(share);extras(true)}}><SlidersHorizontal size={17} aria-hidden="true"/>Tùy chỉnh thêm</button>
             <Wipe label="Xóa hết câu trong ma trận" ask={'Xóa hết ' + chosen.length + ' câu trong ma trận?'} note="Bảng số câu và điểm vẫn giữ nguyên." yes="Xóa hết" disabled={!chosen.length} onWipe={onEmpty} />
           </div>
           {showMatrix&&<>
@@ -185,30 +187,30 @@ export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelec
                         title={shared[type]===wanted[type]?'Đủ câu':shared[type]>wanted[type]?'Dư '+(shared[type]-wanted[type])+' câu':'Thiếu '+(wanted[type]-shared[type])+' câu'} className={line + 'py-1 text-sm font-bold ' + (shared[type] === wanted[type] ? 'bg-emerald-50 text-emerald-800' : shared[type] > wanted[type] ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800')}>{shared[type]}/{wanted[type]}</td>)}</tr></tfoot></table>
             <div className="distribution">
               <div className="track" aria-hidden="true">{[1,2,3].map(level=><div key={level} style={{width:(total?doc.levelScores[level]/total*100:0)+'%'}}/>)}</div>
-              <ul>{[1,2,3].map(level=><li key={level}><span/>{LEVEL_NAMES[level]} <b>{vn(total?doc.levelScores[level]/total*100:0,1)}%</b></li>)}</ul>
+              <ul>{[1,2,3].map(level=><li key={level}><span/>{LEVEL_NAMES[level]} <b>{vn(share?.[level-1]??0,1)}%</b></li>)}</ul>
             </div>
           </>}
         </section>
         {openExtras&&<Modal title="Tùy chỉnh thêm" onClose={()=>extras(false)}>
-        <More count={TYPES.reduce((sum, { type }) => sum + wanted[type], 0)} ratioOn={ratioOn} setRatioOn={setRatioOn} ratio={ratio} setRatio={setRatio} onMake={()=>{onMake();extras(false)}} onFrame={()=>{onFrame();extras(false)}} /></Modal>}
+        <More count={TYPES.reduce((sum, { type }) => sum + wanted[type], 0)} ratioOn={ratioOn} setRatioOn={setRatioOn} ratio={ratio} setRatio={setRatio} onMake={()=>{onMake();extras(false)}} onFrame={onFrame} filled={!!share} /></Modal>}
     </div>;
 }
 
 /** Các chức năng ít dùng hơn: tỉ lệ mức độ, chia giúp, đặt lại số câu. */
-function More({ count, ratioOn, setRatioOn, ratio, setRatio, onMake, onFrame }: {
-    count: number;
+function More({ count, filled, ratioOn, setRatioOn, ratio, setRatio, onMake, onFrame }: {
+    count: number; /** Ma trận đang có câu. */ filled: boolean;
     ratioOn: boolean; setRatioOn: (value: boolean) => void; ratio: Ratio; setRatio: (value: Ratio) => void;
     onMake: () => void; onFrame: () => void;
 }) {
-    const setLevel = (index: 0 | 1, value: number) => { const next: Ratio = [...ratio]; next[index] = Math.min(100 - ratio[index ? 0 : 1], value); next[2] = 100 - next[0] - next[1]; setRatio(next); };
+    const setLevel = (index: 0 | 1, value: number) => { const next: Ratio = [...ratio]; next[index] = Math.min(100 - ratio[index ? 0 : 1], value); next[2] = Math.round((100 - next[0] - next[1]) * 10) / 10; setRatio(next); };
     const row = 'flex items-center justify-between gap-3 text-sm';
     return <>
         <div className="space-y-4 border-t border-stone-200 p-3">
             <div className="space-y-2.5"><h3 className="text-sm font-bold">Nhờ web chia giúp</h3>
                 <p className="text-xs text-stone-600">Web chỉ chia câu vào ma trận khi bấm nút này. Các câu đang có trong ma trận sẽ được thay.</p>
-                <Toggle checked={ratioOn} onChange={setRatioOn} label="Theo tỉ lệ mức độ" hint={ratioOn ? 'Muốn bao nhiêu thì đặt bấy nhiêu, web chọn câu cho sát nhất.' : 'Đang tắt: web không theo tỉ lệ nào.'} />
-                {ratioOn && <>{([0, 1] as const).map(index => <div key={index} className={row}><span><span className={'mr-2 inline-block size-2.5 rounded-sm ' + LEVEL_COLORS[index + 1]} aria-hidden="true" />{LEVEL_NAMES[index + 1]}</span><Stepper label={'Tỉ lệ ' + LEVEL_NAMES[index + 1] + ' (%)'} value={ratio[index]} step={5} max={100 - ratio[index ? 0 : 1]} suffix="%" onChange={value => setLevel(index, value)} /></div>)}
-                    <div className={row}><span><span className={'mr-2 inline-block size-2.5 rounded-sm ' + LEVEL_COLORS[3]} aria-hidden="true" />{LEVEL_NAMES[3]} (phần còn lại)</span><strong className="tabular-nums">{ratio[2]}%</strong></div></>}
+                <Toggle checked={ratioOn} onChange={setRatioOn} label="Theo tỉ lệ mức độ" hint={ratioOn ? filled ? 'Đây là tỉ lệ đang có của ma trận. Đổi số rồi bấm Chia giúp.' : 'Muốn bao nhiêu thì đặt bấy nhiêu.' : 'Đang tắt: web không theo tỉ lệ nào.'} />
+                {ratioOn && <>{([0, 1] as const).map(index => <div key={index} className={row}><span><span className={'mr-2 inline-block size-2.5 rounded-sm ' + LEVEL_COLORS[index + 1]} aria-hidden="true" />{LEVEL_NAMES[index + 1]}</span><Stepper label={'Tỉ lệ ' + LEVEL_NAMES[index + 1] + ' (%)'} value={ratio[index]} step={5} digits={1} max={Math.round((100 - ratio[index ? 0 : 1]) * 10) / 10} suffix="%" onChange={value => setLevel(index, value)} /></div>)}
+                    <div className={row}><span><span className={'mr-2 inline-block size-2.5 rounded-sm ' + LEVEL_COLORS[3]} aria-hidden="true" />{LEVEL_NAMES[3]} (phần còn lại)</span><strong className="tabular-nums">{vn(ratio[2])}%</strong></div></>}
                 <button type="button" className={primary + ' w-full'} disabled={!count} onClick={onMake}><Shuffle aria-hidden="true" className="size-4" />Chia giúp {count} câu</button>
                 <button type="button" className={button + ' w-full'} onClick={onFrame}><Wand2 aria-hidden="true" className="size-4" />Đưa bảng điểm về khung mẫu 12 – 2 – 4 – 2</button>
                 <p className="text-xs text-stone-600">Khung mẫu lấy điểm từng phần (3 – 2 – 2 – 3) và mức độ (40 – 30 – 30) theo phụ lục tham khảo của Công văn 7991. Sửa số nào cũng được.</p></div>
