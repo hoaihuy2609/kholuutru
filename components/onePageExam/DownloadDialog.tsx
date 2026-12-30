@@ -85,13 +85,15 @@ export function DownloadDialog({ exam, scale, gaps, config, shown, setConfig, ex
                 <section className={card} aria-labelledby="b3-tai">
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 px-4 py-3"><h3 id="b3-tai" className="font-bold">3 file của đề này</h3>
                         <button type="button" className={primary} disabled={busy || !items.length} onClick={() => void print([jobs.de(), jobs.dapan(), jobs.matran()])}><Printer aria-hidden="true" className="size-4" />{busy ? 'Đang mở trang in…' : 'Tải cả 3 file'}</button></div>
-                    <ul>{files.map(({ key, title, text: note, icon: Icon }) => <li key={key} className={'flex flex-wrap items-center gap-3 border-t border-stone-100 px-4 py-3 first:border-t-0 ' + (view === key ? 'bg-amber-50' : '')}>
-                        <Icon aria-hidden="true" className="size-5 shrink-0 text-amber-800" /><div className={'mr-auto min-w-0 ' + (key === 'matran' ? 'basis-[calc(100%-2rem)]' : 'basis-40 sm:flex-1')}><p className="text-sm font-semibold">{title}</p><p className="text-xs text-stone-600">{note}</p></div>
-                        {/* Dòng này có ba nút nên các nút nằm ở hàng dưới, thẳng cột với tên file. */}
-                        {key === 'matran' && <span aria-hidden="true" className="w-5" />}
-                        <button type="button" aria-pressed={view === key} className={button} onClick={() => setView(key)}>{view === key ? 'Đang xem' : 'Xem'}</button>
-                        <button type="button" className={button} disabled={busy || !items.length} onClick={() => void print([jobs[key]()])}><Download aria-hidden="true" className="size-4" />PDF</button>
-                        {key === 'matran' && <button type="button" className={button} disabled={busy || !items.length} title="Tải file Word để sửa tiếp" onClick={() => void word()}><Download aria-hidden="true" className="size-4" />Word</button>}</li>)}</ul>
+                    <ul>{files.map(({ key, title, text: note, icon: Icon }) => <li key={key} className={'flex gap-3 border-t border-stone-100 px-4 py-3 first:border-t-0 ' + (view === key ? 'bg-amber-50' : '')}>
+                        <Icon aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-amber-800" />
+                        {/* Ba dòng cùng một kiểu: tên ở trên, nút ở dưới; nút rộng bằng nhau nên thẳng cột từ trên xuống. */}
+                        <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{title}</p><p className="text-xs text-stone-600">{note}</p>
+                            <div className="mt-2.5 grid grid-cols-3 gap-2 [&>button]:whitespace-nowrap [&>button]:px-1">
+                                <button type="button" aria-pressed={view === key} className={button} onClick={() => setView(key)}>{view === key ? 'Đang xem' : 'Xem'}</button>
+                                <button type="button" className={button} disabled={busy || !items.length} onClick={() => void print([jobs[key]()])}><Download aria-hidden="true" className="size-4" />PDF</button>
+                                {key === 'matran' && <button type="button" className={button} disabled={busy || !items.length} title="Tải file Word để sửa tiếp" onClick={() => void word()}><Download aria-hidden="true" className="size-4" />Word</button>}
+                            </div></div></li>)}</ul>
                     <p className="border-t border-stone-200 px-4 py-2.5 text-xs text-stone-600">Bấm PDF thì hộp thoại in hiện ra, ở mục máy in chọn “Lưu dưới dạng PDF”. Bấm Word thì file tải thẳng về máy.</p>
                     {wordFailed && <p role="alert" className="border-t border-stone-200 px-4 py-2.5 text-sm font-semibold text-amber-900">Chưa tạo được file Word. Thử bấm lại, hoặc tải bản PDF.</p>}
                 </section>
