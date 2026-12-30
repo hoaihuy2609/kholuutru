@@ -4,7 +4,7 @@ import 'katex/dist/katex.min.css';
 import '../../src/fonts/latin-modern/latin-modern.css';
 import { DEFAULT_EXAM_STYLE, type ExamStyleConfig } from '../../src/services/examLatexService';
 import { examImageKey, examImageWidth, type ExamImageWidths } from '../../src/utils/examImageSizes';
-import { balancePlan, canBalance, carryMarks, cellName, cellOf, colOf, deriveExam, LESSONS, loadBank, makeExam, mostEssay, partScore, pickOne, planTotal, priceOf, pointOf, readEssays, selOf, sortIds, twinExam, typeOf, TYPES, COLS, countGaps, levelShare, type Plan, type Bank, type BankEntry, type Points, type QType, type Ratio, type Sel, type Wanted } from '../../src/utils/onePageExam';
+import { balancePlan, canBalance, carryMarks, cellName, cellOf, colOf, deriveExam, LESSONS, loadBank, makeExam, mostEssay, partScore, pickOne, planTotal, priceOf, pointOf, readEssays, selOf, sortIds, twinExam, typeOf, TYPES, COLS, countGaps, levelShare, type Plan, type Bank, type BankEntry, type Exam, type Points, type QType, type Ratio, type Sel, type Wanted } from '../../src/utils/onePageExam';
 import { followPrice, type Mark, type Marks } from '../../src/utils/essayMarks';
 import { FRAME, MatrixPane } from './MatrixPane';
 import { ExamPane, type Flash, type View } from './ExamPane';
@@ -215,10 +215,13 @@ function Builder({ bank }: { bank: Bank }) {
     }
     function twin() {
         chosen.forEach(id => seen.current.add(id));
-        const { chosen: next, kept } = twinExam(bank, chosen, points, seen.current);
+        const { chosen: next, kept } = twinExam(bank, chosen, points, seen.current, marks);
         setSel(current => current && { lesson: current.lesson, col: current.col });
         light(next.filter(id => !chosen.includes(id)), 'new');
         change({ chosen: next }, kept ? 'Đã thay ' + (next.length - kept) + ' câu, còn ' + kept + ' câu kho không có câu khác. Ma trận giữ nguyên.' : 'Đã thay cả ' + next.length + ' câu. Ma trận giữ nguyên.');
+        const share = (doc: Exam['doc']) => levelShare([1, 2, 3].map(level => doc.levelScores[level]))?.join(' – ').replace(/\./g, ',');
+        const now = share(deriveExam(bank, next, points, { targetScore: scale }, {}, {}, carryMarks(marks, chosen, next, exam.essays)).doc);
+        if (now !== share(exam.doc)) say('Kho không còn đủ câu cùng mức độ để thay, nên tỉ lệ mức độ thành ' + now + ' %.');
     }
     function remove(id: string) {
         const old = bank.byId.get(id)!;

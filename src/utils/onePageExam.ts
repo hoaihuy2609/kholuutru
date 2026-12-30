@@ -5,7 +5,7 @@ import { readStudyImages } from './studyImages';
 import { lessonPool, lessonSelections, lessonTopics, lessonUnits, type LessonCandidate } from './lessonSpec';
 import { buildMatrixExport, defaultMatrixExportSettings, levelShare, type MatrixExportSettings, type LevelShare } from './matrixExport';
 import { TRUE_FALSE_POINTS } from './matrixPoints';
-import { readEssay, type Essay, type Marks } from './essayMarks';
+import { readEssay, type Essay, type Mark, type Marks } from './essayMarks';
 import { LESSON_LINES, specLessons, lessonTopicId } from '../data/lessonLines';
 import type { MatrixAllocation } from './matrixPlan';
 import type { SelectedQuestionItem } from '../services/examLatexService';
@@ -339,16 +339,55 @@ export function questionLabel(candidate: Cand, goals: { levels: number[] }[]) {
 export const goalLabel = ({ labels, levels }: { labels: string[]; levels: number[] }) => labels.length
     ? 'Ý ' + labels.map(label => label.replace(')', '')).join(', ') + ' (' + levels.map(level => LEVEL_SHORT[level]).join(', ') + '): ' : 'Yêu cầu cần đạt: ';
 
-/** Đề tương đương: giữ nguyên số câu ở mọi ô của ma trận, thay hết câu. Ô nào kho hết câu thì giữ câu cũ. */
-export function twinExam(bank: Bank, chosen: readonly string[], points: Points, seen: ReadonlySet<string>) {
-    const next: string[] = [];
+/**
+ * Đề tương đương: giữ nguyên số câu ở mọi ô của ma trận, thay hết câu. Ô nào kho hết câu thì giữ câu cũ.
+ * Câu Đúng/Sai, Tự luận có nhiều ý ở nhiều mức, nên các câu này được chọn cùng lúc để tổng điểm từng mức vẫn như đề cũ;
+ * kho không có cách nào như vậy thì lấy cách gần nhất.
+ */
+export function twinExam(bank: Bank, chosen: readonly string[], points: Points, seen: ReadonlySet<string>, marks: Marks = {}) {
+    const next = new Map<string, Cand>(), lines = new Set<string>();
+    const olds = chosen.map(id => bank.byId.get(id)!), whole = olds.filter(old => hasParts(old.item.type));
     let kept = 0;
-    for (const id of chosen) {
-        const old = bank.byId.get(id)!;
-        const found = pickOne(bank, old.lesson, old.col, [...chosen, ...next], points, seen, old);
-        if (found) next.push(found.item.id); else { next.push(id); kept++; }
+    for (const old of olds) {
+        if (whole.includes(old)) continue;
+        const found = pickOne(bank, old.lesson, old.col, [...chosen, ...[...next.values()].map(candidate => candidate.item.id)], points, seen, old);
+        if (!found) kept++;
+        next.set(old.item.id, found ?? old);
+        (found ?? old).lines.forEach(line => lines.add(line));
     }
-    return { chosen: next, kept };
+    const vector = (candidate: Cand, mark?: Mark) => levelPoints(candidate.item.type === 'written'
+        ? applyEssay(candidate, essayOf(candidate, points, mark ? { [candidate.item.id]: mark } : {})) : candidate, points);
+    const code = (value: readonly number[]) => value.map(score => Math.round(score * 1e4)).join();
+    const add = (one: readonly number[], other: readonly number[]) => one.map((score, level) => score + other[level]);
+    interface Way { cost: number; level: number[]; picks: Cand[] }
+    let ways = new Map<string, Way>([['', { cost: 0, level: [0, 0, 0], picks: [] }]]), target = [0, 0, 0];
+    for (const old of whole) {
+        const mark = marks[old.item.id], before = vector(old, mark);
+        const carried = old.item.type === 'written' && mark ? { want: tidy(sum(before)) } : undefined;
+        target = add(target, before);
+        const kinds = new Map<string, { level: number[]; list: { candidate: Cand; cost: number }[] }>();
+        for (const candidate of bank.list) {
+            if (cellOf(candidate) !== cellOf(old) || chosen.includes(candidate.item.id)) continue;
+            const level = vector(candidate, carried), key = code(level), kind = kinds.get(key) ?? { level, list: [] };
+            kind.list.push({ candidate, cost: (seen.has(candidate.item.id) ? 3 : 0) + distance(level, before) * 0.5 + sum(candidate.lines.map(line => lines.has(line) ? 0.2 : 0)) + Math.random() });
+            kinds.set(key, kind);
+        }
+        if (!kinds.size) { kept++; kinds.set(code(before), { level: before, list: [{ candidate: old, cost: 0 }] }); }
+        kinds.forEach(kind => kind.list.sort((one, other) => one.cost - other.cost));
+        const after = new Map<string, Way>();
+        for (const way of ways.values()) for (const { level, list } of kinds.values()) {
+            const found = list.find(({ candidate }) => !way.picks.includes(candidate));
+            if (!found) continue;
+            const reached = add(way.level, level), key = code(reached), cost = way.cost + found.cost;
+            if (cost < (after.get(key)?.cost ?? Infinity)) after.set(key, { cost, level: reached, picks: [...way.picks, found.candidate] });
+        }
+        // Ô có nhiều câu hơn số câu còn lại của kho thì câu cuối giữ nguyên.
+        if (!after.size) { kept++; for (const [key, way] of ways) after.set(key, { ...way, level: add(way.level, before), picks: [...way.picks, old] }); }
+        ways = after.size <= 1500 ? after : new Map([...after].sort(([, one], [, other]) => one.cost - other.cost).slice(0, 1500));
+    }
+    const best = ways.get(code(target)) ?? [...ways.values()].sort((one, other) => distance(one.level, target) * 10 + one.cost - distance(other.level, target) * 10 - other.cost)[0];
+    whole.forEach((old, index) => next.set(old.item.id, best.picks[index]));
+    return { chosen: chosen.map(id => next.get(id)!.item.id), kept };
 }
 // ---- Số câu và điểm giáo viên định ra, tách khỏi ma trận: ma trận do giáo viên tự chia, web không đụng vào. ----
 /** `own`: phần chênh của các câu tự luận mang điểm riêng; không có nghĩa là mọi câu theo điểm chung. */
