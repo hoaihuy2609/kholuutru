@@ -8,21 +8,21 @@ export const card = 'rounded-xl border border-stone-200 bg-white';
 export const vn = (value: number, digits = 2) => (Math.round(value * 10 ** digits) / 10 ** digits).toString().replace('.', ',');
 
 /** Ô số có nút trừ, cộng. Chỉ nhận số mới khi rời ô hoặc nhấn Enter, nên xóa để gõ lại không làm mất gì. */
-export function Stepper({ value, onChange, min = 0, max = 99, step = 1, label, small = false, suffix = '' }: {
-    value: number; onChange: (value: number) => void; min?: number; max?: number; step?: number; label: string; small?: boolean; suffix?: string;
+export function Stepper({ value, onChange, min = 0, max = 99, step = 1, digits, label, small = false, suffix = '' }: {
+    value: number; onChange: (value: number) => void; min?: number; max?: number; step?: number; /** Cho gõ số lẻ tới mấy chữ số; khi đó nút trừ, cộng đưa về bội số của `step`. */ digits?: number; label: string; small?: boolean; suffix?: string;
 }) {
     const [draft, setDraft] = useState<string>();
     const commit = () => {
         if (draft === undefined) return;
         const next = draft.trim() === '' ? min : Number(draft.replace(',', '.'));
         setDraft(undefined);
-        if (Number.isFinite(next)) { const clean = Math.min(max, Math.max(min, step >= 1 ? Math.round(next) : next)); if (clean !== value) onChange(clean); }
+        if (Number.isFinite(next)) { const clean = Math.min(max, Math.max(min, digits !== undefined ? Math.round(next * 10 ** digits) / 10 ** digits : step >= 1 ? Math.round(next) : next)); if (clean !== value) onChange(clean); }
     };
-    const nudge = (by: number) => { setDraft(undefined); const next = Math.min(max, Math.max(min, Math.round((value + by) * 100) / 100)); if (next !== value) onChange(next); };
+    const nudge = (by: number) => { setDraft(undefined); const to = digits === undefined ? value + by : (by > 0 ? Math.floor(value / step + 1e-6) + 1 : Math.ceil(value / step - 1e-6) - 1) * step; const next = Math.min(max, Math.max(min, Math.round(to * 100) / 100)); if (next !== value) onChange(next); };
     const side = 'grid shrink-0 place-items-center text-stone-600 hover:bg-stone-100 hover:text-stone-900 disabled:opacity-30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-amber-700 ' + (small ? 'h-9 w-6' : 'size-10');
     return <span className={'inline-flex items-center overflow-hidden rounded-lg border border-stone-300 bg-white ' + (small ? 'w-full min-w-[84px]' : '')}>
         <button type="button" className={side} aria-label={'Bớt: ' + label} disabled={value <= min} onClick={() => nudge(-step)}><Minus aria-hidden="true" className="size-3.5" /></button>
-        <input type="text" inputMode={step >= 1 ? 'numeric' : 'decimal'} aria-label={label} value={draft ?? vn(value)}
+        <input type="text" inputMode={step >= 1 && !digits ? 'numeric' : 'decimal'} aria-label={label} value={draft ?? vn(value)}
             className={'min-w-0 flex-1 border-l border-stone-200 bg-white ' + (suffix ? '' : 'border-r ') + ' text-center font-semibold tabular-nums text-stone-900 outline-none focus:bg-amber-50 focus-visible:outline-none ' + (small ? 'h-9 w-7 text-sm' : 'h-10 w-14 text-base')}
             onFocus={event => { event.currentTarget.select(); setDraft(vn(value)); }} onClick={event => event.currentTarget.select()}
             onChange={event => { if (/^\d*[.,]?\d*$/.test(event.target.value)) setDraft(event.target.value); }}

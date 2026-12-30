@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SelectedQuestionItem } from '../services/examLatexService';
 import { LESSON_LINES } from '../data/lessonLines';
 import { dropPart, followPrice, restorePart, setPart, setStep, type Marks } from '../utils/essayMarks';
-import { balancePlan, canBalance, carryMarks, countGaps, deriveExam, editPlan, goalsOf, LESSONS, loadBank, makeExam, pickOne, planTotal, sortIds, twinExam, TYPES,
+import { balancePlan, canBalance, carryMarks, countGaps, deriveExam, editPlan, goalsOf, LESSONS, levelShare, loadBank, makeExam, pickOne, planTotal, sortIds, twinExam, TYPES,
     type BankEntry, type Plan, type PlanField, type QType, type Wanted } from '../utils/onePageExam';
 
 const frame: Plan = { wanted: { trac_nghiem: 12, dung_sai: 2, tu_luan: 4, written: 2 },
@@ -191,5 +191,45 @@ describe('kho và ma trận', () => {
         const count = (ids: readonly string[]) => deriveExam(bank, ids, frame.points, {}, {}, {}).counts;
         expect(chosen).toHaveLength(8);
         expect(count(twinExam(bank, chosen, frame.points, new Set(chosen)).chosen)).toEqual(count(chosen));
+    });
+    it('chia giúp ra đúng tỉ lệ mức độ đã đặt khi kho cho phép', () => {
+        const wanted: Record<QType, number> = { trac_nghiem: 9, dung_sai: 0, tu_luan: 2, written: 0 };
+        for (const ratio of [[15.4, 38.5, 46.1], [30.8, 15.4, 53.8]] as [number, number, number][]) {
+            const { ids } = makeExam(bank, LESSONS.map(lesson => lesson.id), wanted, ratio, frame.points, new Set());
+            const { doc } = deriveExam(bank, ids, frame.points, {}, {}, {});
+            levelShare([1, 2, 3].map(level => doc.levelScores[level]))!.forEach((value, index) => expect(Math.abs(value - ratio[index])).toBeLessThan(0.15));
+        }
+    });
+});
+
+describe('tỉ lệ mức độ', () => {
+    it('ba số cộng lại đúng 100, chưa có câu thì không có tỉ lệ', () => {
+        expect(levelShare([4, 2.75, 3.25])).toEqual([40, 27.5, 32.5]);
+        expect(levelShare([1, 1, 1])!.reduce((a, b) => a + b * 10, 0)).toBe(1000);
+        expect(levelShare([0, 0, 0])).toBeUndefined();
+    });
+});
+
+describe('điểm câu Đúng/Sai', () => {
+    it('đổi điểm mỗi câu thì giữ số câu, dạng khác bù cho đủ thang điểm', () => {
+        const half = editPlan(frame, 'gia', 'dung_sai', 0.5, true, 10, 0).plan!;
+        expect(half.points['dung_sai:0']).toBe(0.5);
+        expect(half.wanted).toEqual({ trac_nghiem: 16, dung_sai: 2, tu_luan: 4, written: 2 });
+        expect(planTotal(half, 0)).toBe(10);
+        expect(editPlan(frame, 'gia', 'dung_sai', 0.8, false, 10, 0).plan!.points['dung_sai:0']).toBe(0.8);
+    });
+    it('đổi điểm cả phần: chia hết thì đổi số câu, không thì chia lại điểm mỗi câu', () => {
+        expect(editPlan(frame, 'diem', 'dung_sai', 3, true, 10, 0).plan!.wanted.dung_sai).toBe(3);
+        const less = editPlan(frame, 'diem', 'dung_sai', 1.5, true, 10, 0).plan!;
+        expect([less.wanted.dung_sai, less.points['dung_sai:0'], planTotal(less, 0)]).toEqual([2, 0.75, 10]);
+    });
+    it('điểm của câu chia đều cho các ý trong ma trận, bản đặc tả', () => {
+        const statements = [1, 1, 2, 3].map((level, index) => ({ label: 'abcd'[index], claim: 'Ý ' + index, verdict: true, cognitive_level: level }));
+        const lines = LESSON_LINES.filter(line => line.lesson === 25 && line.level === 1);
+        const bank = loadBank([{ item: { id: 'ds', questionNo: '1', qText: 'x', type: 'dung_sai', statements } as unknown as SelectedQuestionItem, chapterId: 'g10-ch3', grade: 10, outcomes: [], lesson: 25,
+            specLines: statements.map(() => lines[0].id), competencies: statements.map(() => '1.1') } as unknown as BankEntry]);
+        const { doc } = deriveExam(bank, ['ds'], { ...frame.points, 'dung_sai:0': 0.8 }, {}, {}, {});
+        expect(doc.totalScore).toBeCloseTo(0.8);
+        expect(doc.units.map(unit => unit.points)).toEqual([0.2, 0.2, 0.2, 0.2]);
     });
 });

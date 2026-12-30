@@ -2,7 +2,7 @@ import katex from 'katex';
 import katexStyles from 'katex/dist/katex.min.css?inline';
 import { COMPETENCY_GROUPS, COMPETENCY_SOURCE, COMPETENCY_SUMMARY_TITLE, competency, competencyLabel, uniqueCompetencies } from '../data/competencies';
 import { hasParts } from './cognitiveLevels';
-import { matrixSpecificationRows, type MatrixExportDocument, type MatrixExportType } from './matrixExport';
+import { levelShare, matrixSpecificationRows, type MatrixExportDocument, type MatrixExportType } from './matrixExport';
 
 const escape = (text: string) => text.replace(/[&<>"']/g, char =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
@@ -59,6 +59,7 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
     const blueprintRows: string[] = [];
     const chapterIds = [...new Set(topics.map(topic => topic.chapterId))];
     const orderedTopics = chapterIds.flatMap(chapterId => topics.filter(topic => topic.chapterId === chapterId));
+    const share = levelShare([1, 2, 3].map(level => document.levelScores[level])) ?? [0, 0, 0];
     const percent = (points: number) => pct(document.totalScore ? points / document.totalScore * 100 : 0);
     for (const [chapterIndex, chapterId] of chapterIds.entries()) {
         const chapterTopics = orderedTopics.filter(topic => topic.chapterId === chapterId);
@@ -156,7 +157,7 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
             ${settings.assessmentTime.trim() ? `<p>Thời điểm kiểm tra: ${text(settings.assessmentTime)}</p>` : ''}
             <p>Nội dung/phạm vi kiểm tra: ${text(scope)}</p>
             <p>Cấu trúc: ${document.questionCount} câu${hasStatements ? ', ' + document.unitCount + ' câu/ý được đánh giá' : ''}; ${n(document.totalScore)} điểm.</p>
-            <p>Mức độ: ${[1, 2, 3].map(level => text(LEVELS[level]) + ' ' + pct(document.totalScore ? document.levelScores[level] / document.totalScore * 100 : 0) + '%').join('; ')}.</p></div>
+            <p>Mức độ: ${[1, 2, 3].map(level => text(LEVELS[level]) + ' ' + pct(share[level - 1]) + '%').join('; ')}.</p></div>
             <table class="blueprint"><colgroup><col style="width:3%"><col style="width:12%"><col style="width:17%">
             ${Array.from({ length: formats.length * 3 + 3 }, () => `<col style="width:${62 / (formats.length * 3 + 3)}%">`).join('')}<col style="width:6%"></colgroup>
             <thead><tr><th rowspan="3">TT</th><th rowspan="3">Chủ đề/<br>Chương</th><th rowspan="3">Nội dung/<br>đơn vị kiến thức</th><th colspan="${formats.length * 3}">Mức độ đánh giá</th><th colspan="3" rowspan="2">Tổng</th><th rowspan="3">Tỷ lệ<br>%<br>điểm</th></tr>
@@ -164,8 +165,8 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
             <tr>${formats.map(({ type }) => [1, 2, 3].map(level => `<th class="${colors[type]}">${LEVELS[level]}</th>`).join('')).join('')}${[1, 2, 3].map(level => `<th>${LEVELS[level]}</th>`).join('')}</tr></thead>
             <tbody>${blueprintRows.join('')}</tbody><tbody class="totals">
             <tr><th colspan="3" class="right">Tổng số câu/lệnh hỏi</th>${totals.map((counts, index) => counts.map(count => `<td class="${colors[formats[index].type]}">${count}</td>`).join('')).join('')}${[1, 2, 3].map(level => `<td>${document.levelCounts[level]}</td>`).join('')}<td class="blank"></td></tr>
-            <tr><th colspan="3" class="right">Tổng số điểm</th>${points.map(point => `<td colspan="3">${n(point)}</td>`).join('')}${[1, 2, 3].map(level => `<td>${n(document.levelScores[level])}</td>`).join('')}<td></td></tr>
-            <tr><th colspan="3" class="right">Tỷ lệ %</th>${points.map(point => `<td colspan="3">${percent(point)}</td>`).join('')}${[1, 2, 3].map(level => `<td>${percent(document.levelScores[level])}</td>`).join('')}<td></td></tr>
+            <tr><th colspan="3" class="right">Tổng số điểm</th>${points.map(point => `<td colspan="3">${n(point)}</td>`).join('')}${[1, 2, 3].map(level => { const score = n(document.levelScores[level]); return `<td${score.length > 4 ? ' style="font-size:80%;letter-spacing:-.4px;white-space:nowrap"' : ''}>${score}</td>`; }).join('')}<td></td></tr>
+            <tr><th colspan="3" class="right">Tỷ lệ %</th>${points.map(point => `<td colspan="3">${percent(point)}</td>`).join('')}${share.map(value => `<td>${pct(value)}</td>`).join('')}<td></td></tr>
             </tbody></table>${warnings}
         </section>
         <section class="specification-section"><h2>II. BẢN ĐẶC TẢ ĐỀ KIỂM TRA</h2>
