@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Check, Search } from 'lucide-react';
 import { LESSON_LINES } from '../../src/data/lessonLines';
 import { answerOf } from '../../src/utils/examShuffle';
+import { sourceLine } from '../../src/utils/solutionText';
 import { COLS, goalLabel, goalsOf, questionLabel, LESSONS, typeOf, type Bank, type Cand, type QType } from '../../src/utils/onePageExam';
 import { EXAM_CSS, Paper, questionHtml, solutionHtml } from '../onePageExam/Paper';
 import { button, field, Modal } from '../onePageExam/controls';
@@ -15,7 +16,7 @@ function BankCard({ candidate, outcomes, state, label, onUse }: { candidate: Can
     const [open, setOpen] = useState(false);
     const { item } = candidate;
     const answer = item.type === 'written' ? '' : answerOf(item);
-    const goals = goalsOf(candidate, outcomes);
+    const goals = goalsOf(candidate, outcomes), source = sourceLine(item, candidate.note);
     return <article className={'bankCard' + (state === 'current' ? ' current' : '')}>
         <div className="body">
             {state === 'current' && <p className="mark current">Câu đang dùng</p>}
@@ -33,7 +34,7 @@ function BankCard({ candidate, outcomes, state, label, onUse }: { candidate: Can
         {open && <div className="body space-y-3">
             {answer && <p className="answer">Đáp án: {answer}</p>}
             <Paper css={BARE_CSS} html={solutionHtml(item)} label="Lời giải" />
-            {candidate.note && <p className="text-xs text-stone-600">{candidate.note}</p>}
+            {source && <p className="text-xs text-stone-600">{source}</p>}
         </div>}
     </article>;
 }
