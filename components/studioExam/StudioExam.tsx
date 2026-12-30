@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, FileText, LayoutGrid } from 'lucide-react';
+import { CirclePlay, Download, FileText, LayoutGrid } from 'lucide-react';
 import 'katex/dist/katex.min.css';
 import '../../src/fonts/latin-modern/latin-modern.css';
 import { DEFAULT_EXAM_STYLE, type ExamStyleConfig } from '../../src/services/examLatexService';
@@ -10,6 +10,7 @@ import { FRAME, MatrixPane } from './MatrixPane';
 import { ExamPane, type Flash, type View } from './ExamPane';
 import { DownloadDialog, HeaderForm, type Extra, type Mix } from '../onePageExam/DownloadDialog';
 import { BankDrawer, type Picking } from './BankDrawer';
+import { Guide, GUIDE_VIDEO, guideUnseen } from './Guide';
 import { ImageSizeBar } from './ImageSizeBar';
 import { primary } from '../onePageExam/controls';
 
@@ -91,6 +92,8 @@ function Builder({ bank }: { bank: Bank }) {
     const [view, setView] = useState<View>('de');
     const [pane, setPane] = useState<Pane>(() => state.chosen.length ? 'de' : 'matran');
     const [open, setOpen] = useState<'' | 'tai' | 'dau'>('');
+    /** Lần đầu mở web thì mời xem clip hướng dẫn; đang soạn dở thì không chen ngang. */
+    const [guide, setGuide] = useState<'' | 'dau' | 'lai'>(() => !saved && guideUnseen() ? 'dau' : '');
     /** Bản đặc tả luôn có đề nằm cạnh, thay chỗ của ma trận. Riêng điện thoại hẹp nên chỉ mở đề khi bấm vào. */
     const [side, setSide] = useState(false);
     const wide = useMedia('(min-width: 900px)');
@@ -305,6 +308,7 @@ function Builder({ bank }: { bank: Bank }) {
           {wide ? <div ref={setBar} className="mode" />
             : <div role="tablist" className="phoneTabs" aria-label="Ma trận hoặc đề">{paneTab('matran','Ma trận',LayoutGrid)}{paneTab('de','Đề',FileText)}</div>}
           <div className="files">
+            {GUIDE_VIDEO && <button className="guide" title="Xem clip hướng dẫn" onClick={()=>setGuide('lai')}><CirclePlay size={16}/><span>Hướng dẫn</span></button>}
             <button className="download" disabled={!exam.items.length} onClick={()=>setOpen('tai')}><Download size={17}/>Tải về</button>
           </div>
         </div>
@@ -326,6 +330,7 @@ function Builder({ bank }: { bank: Bank }) {
             title={picking.mode === 'swap' ? 'Chọn câu thay cho ' + nameOf(picking.id) : 'Thêm câu ' + typeOf(picking.type).name} />}
         {open === 'tai' && <DownloadDialog bare largeSpec exam={exam} scale={scale} gaps={countGaps(wanted, Object.fromEntries(TYPES.map(({ type }) => [type, inType(chosen, type)])) as Wanted)} config={config} shown={shown} setConfig={setConfig} extra={extra} setExtra={value => setState(previous => ({ ...previous, extra: { ...previous.extra, ...value } }))}
             mix={mix} setMix={value => setState(previous => ({ ...previous, mix: { ...previous.mix, ...value } }))} onClose={() => setOpen('')} />}
+        {guide && <Guide first={guide === 'dau'} onClose={() => setGuide('')} />}
         {open === 'dau' && <HeaderForm config={config} setConfig={setConfig} onClose={() => setOpen('')} />}
         <div className="pointer-events-none fixed inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2 px-4" aria-live="polite">
             {image && imageItem && (view === 'de' || beside) && <ImageSizeBar label={image.label} value={widths[examImageKey(image.id, image.src)] ?? originalSize} original={originalSize}
@@ -454,6 +459,8 @@ const STUDIO_CSS = `
     }
     :where(.studio) .switcher svg { width: 16px; height: 16px; }
     :where(.studio) .files { gap: 8px; flex-shrink: 0; }
+    :where(.studio) .nav .guide { padding: 0 10px; gap: 7px; height: 33px; border-radius: 8px; }
+    :where(.studio) .nav .guide:hover { background: var(--sv); color: var(--purple); }
     :where(.studio) .nav .download {
         background: var(--purple);
         color: #fff;
@@ -738,6 +745,7 @@ const STUDIO_CSS = `
     @media (min-width: 900px) and (max-width: 1219px) {
         .studio .tools button span { display: none; }
         .studio .tools button { padding: 0 9px; }
+        .studio .nav .guide span { display: none; }
     }
     @media (max-width: 1220px) {
         :where(.studio) .nav { padding-inline: 18px; }
@@ -891,6 +899,8 @@ const STUDIO_CSS = `
     :where(.studio) .matrix .tune { margin-left: auto; }
     @media (max-width: 899px) {
         :where(.studio) .wipe { width: 40px; }
+        .studio .nav .guide { padding: 0; width: 44px; justify-content: center; }
+        .studio .nav .guide span { display: none; }
         :where(.studio) button,
         :where(.studio) input:not([type=checkbox],[type=radio]),
         :where(.studio) select,
