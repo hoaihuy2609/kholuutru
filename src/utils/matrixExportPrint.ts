@@ -179,7 +179,7 @@ export function matrixExportHtml(document: MatrixExportDocument, draft = false, 
         </section>`;
     return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>${escape(settings.title)} - Ma trận và đặc tả${draft ? ' - Bản nháp' : ''}</title><style>
         ${katexStyles}
-        @page { size: A4 landscape; margin: 12mm 10mm 14mm; @bottom-center { content: "Trang " counter(page); font: italic 10pt "Times New Roman", serif; } }
+        @page { size: A4 landscape; margin: 12mm 10mm 14mm; @top-left { content: ''; } @top-right { content: ''; } @bottom-left { content: ''; } @bottom-right { content: ''; } @bottom-center { content: "Trang " counter(page); font: italic 10pt "Times New Roman", serif; } }
         * { box-sizing: border-box; }
         body { margin: 0; color: #17243b; background: white; font: 11pt/1.25 "Times New Roman", serif; text-rendering: geometricPrecision; }
         h1 { margin: 0 0 3mm; text-align: center; font-size: 15pt; line-height: 1.25; }

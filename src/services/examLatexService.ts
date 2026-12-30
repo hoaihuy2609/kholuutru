@@ -830,7 +830,8 @@ export function examPrintDocument(body = '', title = 'Xem trước đề thi') {
   <style>
     ${katexStyles}
     ${latinModernStyles}
-    @page { size: A4; margin: 18mm 15mm 18mm 15mm; }
+    /* Ô lề để trống: trình duyệt thôi tự in ngày giờ, tên trang và địa chỉ web quanh tờ đề. */
+    @page { size: A4; margin: 18mm 15mm 18mm 15mm; @top-left { content: ''; } @top-right { content: ''; } @bottom-left { content: ''; } @bottom-right { content: ''; } }
     * { box-sizing: border-box; }
     body { margin: 0; color: #000; font: 12pt/1.21 serif; }
     b, strong { font-weight: 600; }
