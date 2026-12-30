@@ -29,6 +29,7 @@ export function DownloadDialog({ exam, scale, gaps, config, shown, setConfig, ex
     const [view, setView] = useState<File>('de');
     const [blocked, setBlocked] = useState(false);
     const [busy, setBusy] = useState(false);
+    const [wordFailed, setWordFailed] = useState(false);
     const [code, setCode] = useState('');
     const [editing, setEditing] = useState(false);
     const [copied, setCopied] = useState<'' | 'ok' | 'loi'>('');
@@ -52,6 +53,18 @@ export function DownloadDialog({ exam, scale, gaps, config, shown, setConfig, ex
         setBusy(true);
         try { if (!await printJobs(list)) setBlocked(true); } finally { setBusy(false); }
     };
+    /** Ma trận và bản đặc tả còn có bản Word để giáo viên sửa tiếp theo mẫu của tổ. */
+    const word = async () => {
+        setBusy(true); setWordFailed(false);
+        try {
+            const title = name + ' - Ma trận và đặc tả';
+            const { htmlToWord } = await import('../../src/utils/htmlToWord');
+            const url = URL.createObjectURL(await htmlToWord(matrixExportHtml(doc, false, { large: largeSpec }), title));
+            const link = Object.assign(document.createElement('a'), { href: url, download: title.replace(/[\\/:*?"<>|]+/g, ' ') + '.docx' });
+            document.body.append(link); link.click(); link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 10_000);
+        } catch (error) { console.error(error); setWordFailed(true); } finally { setBusy(false); }
+    };
     const files: { key: File; title: string; text: string; icon: typeof FileText }[] = [
         { key: 'de', title: variants.length ? 'Đề kiểm tra (' + variants.length + ' mã đề)' : 'Đề kiểm tra', text: 'Phát cho học sinh, không kèm đáp án', icon: FileText },
         { key: 'dapan', title: 'Đáp án và hướng dẫn chấm', text: variants.length ? 'Bảng đáp án từng mã, bảng đối chiếu, lời giải' : 'Bảng đáp án, lời giải từng câu', icon: KeyRound },
@@ -73,10 +86,14 @@ export function DownloadDialog({ exam, scale, gaps, config, shown, setConfig, ex
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 px-4 py-3"><h3 id="b3-tai" className="font-bold">3 file của đề này</h3>
                         <button type="button" className={primary} disabled={busy || !items.length} onClick={() => void print([jobs.de(), jobs.dapan(), jobs.matran()])}><Printer aria-hidden="true" className="size-4" />{busy ? 'Đang mở trang in…' : 'Tải cả 3 file'}</button></div>
                     <ul>{files.map(({ key, title, text: note, icon: Icon }) => <li key={key} className={'flex flex-wrap items-center gap-3 border-t border-stone-100 px-4 py-3 first:border-t-0 ' + (view === key ? 'bg-amber-50' : '')}>
-                        <Icon aria-hidden="true" className="size-5 shrink-0 text-amber-800" /><div className="mr-auto min-w-0 basis-40 sm:flex-1"><p className="text-sm font-semibold">{title}</p><p className="text-xs text-stone-600">{note}</p></div>
+                        <Icon aria-hidden="true" className="size-5 shrink-0 text-amber-800" /><div className={'mr-auto min-w-0 ' + (key === 'matran' ? 'basis-[calc(100%-2rem)]' : 'basis-40 sm:flex-1')}><p className="text-sm font-semibold">{title}</p><p className="text-xs text-stone-600">{note}</p></div>
+                        {/* Dòng này có ba nút nên các nút nằm ở hàng dưới, thẳng cột với tên file. */}
+                        {key === 'matran' && <span aria-hidden="true" className="w-5" />}
                         <button type="button" aria-pressed={view === key} className={button} onClick={() => setView(key)}>{view === key ? 'Đang xem' : 'Xem'}</button>
-                        <button type="button" className={button} disabled={busy || !items.length} onClick={() => void print([jobs[key]()])}><Download aria-hidden="true" className="size-4" />PDF</button></li>)}</ul>
-                    <p className="border-t border-stone-200 px-4 py-2.5 text-xs text-stone-600">Bấm tải thì hộp thoại in hiện ra, ở mục máy in chọn “Lưu dưới dạng PDF”.</p>
+                        <button type="button" className={button} disabled={busy || !items.length} onClick={() => void print([jobs[key]()])}><Download aria-hidden="true" className="size-4" />PDF</button>
+                        {key === 'matran' && <button type="button" className={button} disabled={busy || !items.length} title="Tải file Word để sửa tiếp" onClick={() => void word()}><Download aria-hidden="true" className="size-4" />Word</button>}</li>)}</ul>
+                    <p className="border-t border-stone-200 px-4 py-2.5 text-xs text-stone-600">Bấm PDF thì hộp thoại in hiện ra, ở mục máy in chọn “Lưu dưới dạng PDF”. Bấm Word thì file tải thẳng về máy.</p>
+                    {wordFailed && <p role="alert" className="border-t border-stone-200 px-4 py-2.5 text-sm font-semibold text-amber-900">Chưa tạo được file Word. Thử bấm lại, hoặc tải bản PDF.</p>}
                 </section>
                 <section className={card + ' space-y-3 p-4'}><div className="flex items-start justify-between gap-3"><div className="min-w-0 text-sm"><h3 className="font-bold">Đầu đề</h3>
                     <p className="mt-1">{config.schoolName.trim() || <span className="text-amber-800">Chưa ghi tên trường, đề sẽ in dòng chấm</span>}</p><p>{shown.examName}, {config.duration} phút, mã {shown.examCode}</p></div>

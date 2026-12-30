@@ -1,0 +1,41 @@
+import JSZip from 'jszip';
+import { describe, expect, it } from 'vitest';
+import { wordBodyXml, wordFile, WORD_TEXT_WIDTH, type WordCell, type WordParagraph } from '../utils/wordDocument';
+
+const paragraph = (text: string, extra: Partial<WordParagraph> = {}): WordParagraph => ({ kind: 'paragraph', align: 'left', runs: [{ text, size: 11 }], ...extra });
+const cell = (text: string, extra: Partial<WordCell> = {}): WordCell => ({ colSpan: 1, rowSpan: 1, padding: [0, 0, 0, 0], blocks: [paragraph(text)], ...extra });
+const rowsOf = (xml: string) => xml.match(/<w:tr>.*?<\/w:tr>/g)!;
+
+describe('file Word', () => {
+    it('ô gộp nhiều hàng, nhiều cột vẫn đủ bề rộng ở mọi hàng', () => {
+        const xml = wordBodyXml([{ kind: 'table', columns: [100, 200, 300, 400], rows: [
+            { header: true, cells: [cell('TT', { rowSpan: 2 }), cell('Mức độ', { colSpan: 2 }), cell('Tổng', { rowSpan: 3 })] },
+            { header: true, cells: [cell('Biết'), cell('Hiểu')] },
+            { cells: [cell('1'), cell('5', { colSpan: 2 })] },
+        ] }]);
+        for (const row of rowsOf(xml)) expect([...row.matchAll(/<w:tcW w:w="(\d+)"/g)].reduce((total, match) => total + Number(match[1]), 0)).toBe(1000);
+        expect(xml.match(/<w:vMerge w:val="restart"\/>/g)).toHaveLength(2);
+        expect(xml.match(/<w:vMerge\/>/g)).toHaveLength(3);
+        expect(xml.match(/<w:tblHeader\/>/g)).toHaveLength(2);
+    });
+    it('chữ có kí hiệu đặc biệt không làm hỏng file', () => {
+        const xml = wordBodyXml([paragraph('A < 0 & B > 0\u0001')]);
+        expect(xml).toContain('A &lt; 0 &amp; B &gt; 0</w:t>');
+    });
+    it('hai bảng liền nhau được tách ra, bảng cuối có đoạn văn theo sau', () => {
+        const table = { kind: 'table' as const, columns: [100], rows: [{ cells: [cell('x')] }] };
+        const xml = wordBodyXml([table, table]);
+        expect(xml).not.toContain('</w:tbl><w:tbl>');
+        expect(xml.endsWith('</w:p>')).toBe(true);
+    });
+    it('mở lại được, khổ A4 ngang, có số trang', async () => {
+        const zip = await JSZip.loadAsync(await (await wordFile([paragraph('Ma trận')], 'Thử')).arrayBuffer());
+        const xml = await zip.file('word/document.xml')!.async('string');
+        expect(xml).toContain('w:orient="landscape"');
+        expect(xml).toContain('Ma trận');
+        expect(await zip.file('word/footer1.xml')!.async('string')).toContain(' PAGE ');
+        // Bề rộng phần chữ là 277 mm, đúng bằng bản in.
+        expect(Math.abs(WORD_TEXT_WIDTH / 1440 * 25.4 - 277)).toBeLessThan(.2);
+        expect(Object.values(zip.files).some(file => file.dir)).toBe(false);
+    });
+});
