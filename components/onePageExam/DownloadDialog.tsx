@@ -93,12 +93,11 @@ export function DownloadDialog({ exam, scale, gaps, config, shown, setConfig, ex
                     {Math.abs(doc.totalScore - scale) > 1e-6 && <strong>Đề đang có {vn(doc.totalScore)} điểm, chưa đúng thang {vn(scale)} điểm. </strong>}
                     {(gaps.missing || gaps.surplus) && <>So với bảng số câu, ma trận {[gaps.missing && 'còn thiếu ' + gaps.missing, gaps.surplus && 'đang dư ' + gaps.surplus].filter(Boolean).join('; ')}. </>}Vẫn tải được, muốn sửa thì đóng hộp này.</p>}
                 <section className={card} aria-labelledby="b3-tai">
-                    {/* Cùng khung với ba dòng dưới nên hai nút thẳng cột với các nút PDF, Word. */}
+                    {/* Cùng khung với ba dòng dưới nên nút thẳng cột với các nút Word. */}
                     <div className="flex items-center gap-3 border-b border-stone-200 px-4 py-3">
                         <FolderDown aria-hidden="true" className="size-5 shrink-0 text-amber-800" />
                         <div className="grid min-w-0 flex-1 grid-cols-3 items-center gap-2 [&>button]:whitespace-nowrap [&>button]:px-1">
-                            <h3 id="b3-tai" className="text-sm font-bold leading-tight" aria-live="polite">{busy ? 'Đang tạo file…' : 'Tải cả 3 file'}</h3>
-                            <button type="button" className={primary} disabled={busy || !items.length} title="Lần lượt mở hộp thoại in của cả 3 file" onClick={() => void print([jobs.de(), jobs.dapan(), jobs.matran()])}><Download aria-hidden="true" className="size-4" />PDF</button>
+                            <div className="col-span-2 min-w-0"><h3 id="b3-tai" className="text-sm font-bold" aria-live="polite">{busy ? 'Đang tạo file…' : 'Tải cả 3 file'}</h3><p className="text-xs text-stone-600">Gộp trong một file .zip</p></div>
                             <button type="button" className={primary} disabled={busy || !items.length} title="Tải một file .zip có đủ 3 thư mục" onClick={() => void word(['de', 'dapan', 'matran'])}><Download aria-hidden="true" className="size-4" />Word</button>
                         </div>
                     </div>
