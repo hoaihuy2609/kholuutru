@@ -1,5 +1,5 @@
 import { mathToWord } from './mathToWord';
-import { wordFile, type WordBlock, type WordCell, type WordExtras, type WordInline, type WordPage, type WordParagraph, type WordTable } from './wordDocument';
+import { WORD_SIZE, wordFile, type WordBlock, type WordCell, type WordExtras, type WordInline, type WordPage, type WordParagraph, type WordTable } from './wordDocument';
 
 /**
  * Dựng trang in trong một khung ẩn rồi chép sang Word: chữ, công thức, hình, bảng, màu, bề rộng cột.
@@ -317,6 +317,10 @@ export async function htmlToWord(html: string, title: string, page: WordPage): P
     try {
         const content = frame.contentDocument!, view = frame.contentWindow!;
         content.open(); content.write(html); content.close();
+        // Bản in dùng nhiều cỡ chữ; file Word để giáo viên sửa tiếp thì quy về một cỡ rồi mới đo dòng, đo cột. Phần trong công thức do KaTeX tự chia cỡ.
+        const sizes = content.createElement('style');
+        sizes.textContent = `body, body *:not(.katex *) { font-size: ${WORD_SIZE.text}pt !important; } body h1:not(.katex *), body h1 *:not(.katex *), body .document-title:not(.katex *), body .document-title *:not(.katex *) { font-size: ${WORD_SIZE.title}pt !important; }`;
+        content.head.append(sizes);
         // Chờ phông và hình; hình nào quá 20 giây chưa về thì ghi chú chỗ trống thay vì chờ mãi.
         const waiting = [...content.images].filter(image => !image.complete).map(image => new Promise(resolve => { image.onload = image.onerror = resolve; }));
         await Promise.race([Promise.all([content.fonts?.ready, ...waiting]), new Promise(resolve => setTimeout(resolve, 20_000))]);

@@ -23,6 +23,9 @@ export type WordBlock = WordParagraph | WordTable;
 /** 1 mm = 1440 / 25,4 twip. */
 export const TWIP_PER_MM = 1440 / 25.4;
 const mm = (value: number) => Math.round(value * TWIP_PER_MM);
+/** Cả ba file chỉ dùng hai cỡ chữ (pt): tên đề, tên tài liệu một cỡ, mọi chữ còn lại một cỡ. */
+export const WORD_SIZE = { text: 12, title: 14 };
+
 export interface WordPage { width: number; height: number; top: number; side: number; bottom: number; /** Ghi "Trang n" ở chân trang. */ numbered?: boolean }
 /** Cùng khổ giấy và lề với bản in PDF. */
 export const WORD_PAGES = {
@@ -57,7 +60,7 @@ function imageXml(item: WordImage) {
 const inlineXml = (item: WordInline) => 'text' in item ? runXml(item) : (item.breakBefore ? '<w:r><w:br/></w:r>' : '') + ('math' in item ? item.math : imageXml(item));
 
 function paragraphXml(paragraph: WordParagraph) {
-    if (paragraph.thin) return `<w:p><w:pPr>${paragraph.pageBreak ? '<w:pageBreakBefore/>' : ''}<w:spacing w:before="${paragraph.before ?? 0}" w:after="${paragraph.after ?? 0}" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr></w:p>`;
+    if (paragraph.thin) return `<w:p><w:pPr>${paragraph.keepNext ? '<w:keepNext/>' : ''}${paragraph.pageBreak ? '<w:pageBreakBefore/>' : ''}<w:spacing w:before="${paragraph.before ?? 0}" w:after="${paragraph.after ?? 0}" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/><w:szCs w:val="2"/></w:rPr></w:pPr></w:p>`;
     const { indent = 0, hanging = 0 } = paragraph, tabs = [...(hanging ? [indent + hanging] : []), ...(paragraph.tabs ?? [])];
     return '<w:p><w:pPr>' + (paragraph.keepNext || paragraph.heading ? '<w:keepNext/><w:keepLines/>' : '') + (paragraph.pageBreak ? '<w:pageBreakBefore/>' : '')
         + (paragraph.rule ? `<w:pBdr><w:bottom w:val="single" w:sz="12" w:space="4" w:color="${paragraph.rule}"/></w:pBdr>` : '')
@@ -76,6 +79,9 @@ function tableXml(table: WordTable): string {
     const open: ({ cell: WordCell; left: number; start: number } | undefined)[] = columns.map(() => undefined);
     const rows = table.rows.map(row => {
         const queue = [...row.cells];
+        // Hàng phải đi liền hàng sau thì cả ô trống và ô nối tiếp cũng phải đánh dấu, nếu không Word bỏ qua. Ô trống để cỡ chữ thường, gõ thêm vào là đều.
+        const keepNext = row.cells.some(cell => { const last = cell.blocks[cell.blocks.length - 1]; return last?.kind === 'paragraph' && last.keepNext; });
+        const blank = paragraphXml({ kind: 'paragraph', align: 'center', runs: [], keepNext });
         let xml = '';
         for (let column = 0; column < columns.length;) {
             const above = open[column];
@@ -87,7 +93,7 @@ function tableXml(table: WordTable): string {
                 + (cell.border || cell.rule ? `<w:tcBorders>${(cell.border ? ['top', 'left', 'bottom', 'right'] : ['bottom']).map(side => `<w:${side} w:val="single" w:sz="${cell.border ? 6 : 12}" w:space="0" w:color="${cell.border ?? cell.rule}"/>`).join('')}</w:tcBorders>` : '')
                 + (cell.fill ? `<w:shd w:val="clear" w:color="auto" w:fill="${cell.fill}"/>` : '')
                 + `<w:tcMar><w:top w:w="${top}" w:type="dxa"/><w:left w:w="${left}" w:type="dxa"/><w:bottom w:w="${bottom}" w:type="dxa"/><w:right w:w="${right}" w:type="dxa"/></w:tcMar>`
-                + (cell.middle ? '<w:vAlign w:val="center"/>' : '') + '</w:tcPr>' + (above ? '<w:p/>' : blocksXml(cell.blocks)) + '</w:tc>';
+                + (cell.middle ? '<w:vAlign w:val="center"/>' : '') + '</w:tcPr>' + (above || !cell.blocks.length ? blank : blocksXml(cell.blocks)) + '</w:tc>';
             if (above) { if (--above.left === 0) open[column] = undefined; }
             else if (cell.rowSpan > 1) open[column] = { cell, left: cell.rowSpan - 1, start: column };
             column += span;
@@ -120,9 +126,9 @@ export async function wordFile(blocks: WordBlock[], title: string, { page = WORD
     zip.file('_rels/.rels', HEAD + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${relation}officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`, { createFolders: false });
     zip.file('docProps/core.xml', HEAD + `<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${escape(title)}</dc:title></cp:coreProperties>`, { createFolders: false });
     zip.file('word/_rels/document.xml.rels', HEAD + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="${relation}styles" Target="styles.xml"/><Relationship Id="rId2" Type="${relation}settings" Target="settings.xml"/>${page.numbered ? `<Relationship Id="rId3" Type="${relation}footer" Target="footer1.xml"/>` : ''}${watermark ? `<Relationship Id="rId4" Type="${relation}header" Target="header1.xml"/>` : ''}${pictures.map(([key, { type: kind }]) => `<Relationship Id="${key}" Type="${relation}image" Target="media/${key}.${kind}"/>`).join('')}</Relationships>`, { createFolders: false });
-    zip.file('word/styles.xml', HEAD + `<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr>${fonts}<w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="vi-VN"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style></w:styles>`, { createFolders: false });
+    zip.file('word/styles.xml', HEAD + `<w:styles ${NS}><w:docDefaults><w:rPrDefault><w:rPr>${fonts}<w:sz w:val="${WORD_SIZE.text * 2}"/><w:szCs w:val="${WORD_SIZE.text * 2}"/><w:lang w:val="vi-VN"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style></w:styles>`, { createFolders: false });
     zip.file('word/settings.xml', HEAD + `<w:settings ${NS}><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat><m:mathPr><m:mathFont m:val="Cambria Math"/></m:mathPr></w:settings>`, { createFolders: false });
-    const small = '<w:rPr><w:i/><w:iCs/><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr>';
+    const small = '<w:rPr><w:i/><w:iCs/></w:rPr>';
     if (page.numbered) zip.file('word/footer1.xml', HEAD + `<w:ftr ${NS}><w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r>${small}<w:t xml:space="preserve">Trang </w:t></w:r><w:r>${small}<w:fldChar w:fldCharType="begin"/></w:r><w:r>${small}<w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r>${small}<w:fldChar w:fldCharType="separate"/></w:r><w:r>${small}<w:t>1</w:t></w:r><w:r>${small}<w:fldChar w:fldCharType="end"/></w:r></w:p></w:ftr>`, { createFolders: false });
     // Hình mờ là khung chữ nghiêng nằm trong đầu trang, đúng cách Word tự làm.
     if (watermark) zip.file('word/header1.xml', HEAD + `<w:hdr ${NS}><w:p><w:r><w:pict><v:shapetype id="_x0000_t136" coordsize="21600,21600" o:spt="136" adj="10800" path="m@7,l@8,m@5,21600l@6,21600e"><v:formulas><v:f eqn="sum #0 0 10800"/><v:f eqn="prod #0 2 1"/><v:f eqn="sum 21600 0 @1"/><v:f eqn="sum 0 0 @2"/><v:f eqn="sum 21600 0 @3"/><v:f eqn="if @0 @3 0"/><v:f eqn="if @0 21600 @1"/><v:f eqn="if @0 0 @2"/><v:f eqn="if @0 @4 21600"/></v:formulas><v:path textpathok="t" o:connecttype="none"/><v:textpath on="t" fitshape="t"/></v:shapetype><v:shape id="HinhMo" type="#_x0000_t136" style="position:absolute;margin-left:0;margin-top:0;width:${Math.min(440, 24 * watermark.length)}pt;height:44pt;rotation:330;z-index:-251658752;mso-position-horizontal:center;mso-position-horizontal-relative:margin;mso-position-vertical:center;mso-position-vertical-relative:margin" o:allowincell="f" fillcolor="#dedede" stroked="f"><v:textpath style="font-family:&quot;${FONT}&quot;;font-size:1pt;font-weight:bold" string="${escape(watermark)}"/></v:shape></w:pict></w:r></w:p></w:hdr>`, { createFolders: false });

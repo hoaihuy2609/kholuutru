@@ -617,7 +617,7 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
         <div style="margin-top: 4px; font-size: 9.5pt;">Mã đề thi: <b>${escapeHtml(config.examCode)}</b></div>
       </div>
       <div style="text-align: center; width: 50%;">
-        <div style="font-weight: bold; font-size: 13pt; text-transform: uppercase; color: ${primaryColor};">${escapeHtml(config.examName)}</div>
+        <div class="document-title" style="font-weight: bold; font-size: 13pt; text-transform: uppercase; color: ${primaryColor};">${escapeHtml(config.examName)}</div>
         <div style="font-size: 10.5pt;">Môn thi: <b>${escapeHtml(config.subject.toUpperCase())}</b></div>
         <div style="font-size: 10pt; font-style: italic;">Thời gian làm bài: ${config.duration} phút</div>
       </div>
@@ -749,7 +749,7 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
   if (config.exportDetailedSolution) {
     bodyHtml += `
       <div style="margin-top: 30px; page-break-before: always;">
-        <div style="text-align: center; font-weight: bold; font-size: 14pt; color: ${primaryColor}; border-bottom: 2px solid ${primaryColor}; padding-bottom: 6px; margin-bottom: 18px;">
+        <div class="document-title" style="text-align: center; font-weight: bold; font-size: 14pt; color: ${primaryColor}; border-bottom: 2px solid ${primaryColor}; padding-bottom: 6px; margin-bottom: 18px;">
           HƯỚNG DẪN GIẢI CHI TIẾT
         </div>
     `;

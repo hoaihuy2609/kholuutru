@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
-import { wordBodyXml, wordFile, WORD_PAGES, type WordCell, type WordParagraph } from '../utils/wordDocument';
+import { wordBodyXml, wordFile, WORD_PAGES, WORD_SIZE, type WordBlock, type WordCell, type WordParagraph } from '../utils/wordDocument';
 
 const paragraph = (text: string, extra: Partial<WordParagraph> = {}): WordParagraph => ({ kind: 'paragraph', align: 'left', runs: [{ text, size: 11 }], ...extra });
 const cell = (text: string, extra: Partial<WordCell> = {}): WordCell => ({ colSpan: 1, rowSpan: 1, padding: [0, 0, 0, 0], blocks: [paragraph(text)], ...extra });
@@ -37,5 +37,18 @@ describe('file Word', () => {
         // Bề rộng phần chữ đúng bằng bản in: ma trận 277 mm, đề 180 mm.
         for (const [page, width] of [[WORD_PAGES.ngang, 277], [WORD_PAGES.doc, 180]] as const) expect(Math.abs((page.width - 2 * page.side) / 1440 * 25.4 - width)).toBeLessThan(.2);
         expect(Object.values(zip.files).some(file => file.dir)).toBe(false);
+    });
+    it('cả file dùng một cỡ chữ, ô trống gõ vào cũng đúng cỡ đó, hàng giữ liền thì đánh dấu mọi ô', async () => {
+        const cell = (blocks: WordBlock[]) => ({ colSpan: 1, rowSpan: 1, padding: [0, 0, 0, 0] as [number, number, number, number], blocks });
+        const xml = wordBodyXml([{ kind: 'table', columns: [500, 500], rows: [
+            { cells: [cell([{ kind: 'paragraph', align: 'left', keepNext: true, runs: [{ text: 'Vận dụng:', size: 12 }] }]), cell([])] },
+            { cells: [cell([]), cell([])] },
+        ] }]);
+        const [first, second] = xml.split('</w:tr>');
+        expect(first.match(/<w:keepNext\/>/g)).toHaveLength(2);
+        expect(second).not.toContain('<w:keepNext/>');
+        expect(second).not.toContain('w:val="2"');
+        const zip = await JSZip.loadAsync(await (await wordFile([], 'Đề', { page: WORD_PAGES.doc })).arrayBuffer());
+        expect(await zip.file('word/styles.xml')!.async('string')).toContain(`<w:sz w:val="${WORD_SIZE.text * 2}"/>`);
     });
 });
