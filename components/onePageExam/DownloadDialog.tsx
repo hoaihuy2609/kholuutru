@@ -53,13 +53,13 @@ export function DownloadDialog({ exam, scale, gaps, config, shown, setConfig, ex
         setBusy(true);
         try { if (!await printJobs(list)) setBlocked(true); } finally { setBusy(false); }
     };
-    /** Ma trận và bản đặc tả còn có bản Word để giáo viên sửa tiếp theo mẫu của tổ. */
-    const word = async () => {
+    /** Bản Word dựng từ đúng trang in của file đó, để giáo viên sửa tiếp. */
+    const word = async (key: File) => {
         setBusy(true); setWordFailed(false);
         try {
-            const title = name + ' - Ma trận và đặc tả';
-            const { htmlToWord } = await import('../../src/utils/htmlToWord');
-            const url = URL.createObjectURL(await htmlToWord(matrixExportHtml(doc, false, { large: largeSpec }), title));
+            const title = name + { de: variants.length ? ' - ' + variants.length + ' mã đề' : ' - Mã đề ' + shown.examCode, dapan: ' - Đáp án', matran: ' - Ma trận và đặc tả' }[key];
+            const [{ htmlToWord }, { WORD_PAGES }] = await Promise.all([import('../../src/utils/htmlToWord'), import('../../src/utils/wordDocument')]);
+            const url = URL.createObjectURL(await htmlToWord(jobs[key]().html, title, key === 'matran' ? WORD_PAGES.ngang : WORD_PAGES.doc));
             const link = Object.assign(document.createElement('a'), { href: url, download: title.replace(/[\\/:*?"<>|]+/g, ' ') + '.docx' });
             document.body.append(link); link.click(); link.remove();
             setTimeout(() => URL.revokeObjectURL(url), 10_000);
@@ -92,7 +92,7 @@ export function DownloadDialog({ exam, scale, gaps, config, shown, setConfig, ex
                             <div className="mt-2.5 grid grid-cols-3 gap-2 [&>button]:whitespace-nowrap [&>button]:px-1">
                                 <button type="button" aria-pressed={view === key} className={button} onClick={() => setView(key)}>{view === key ? 'Đang xem' : 'Xem'}</button>
                                 <button type="button" className={button} disabled={busy || !items.length} onClick={() => void print([jobs[key]()])}><Download aria-hidden="true" className="size-4" />PDF</button>
-                                {key === 'matran' && <button type="button" className={button} disabled={busy || !items.length} title="Tải file Word để sửa tiếp" onClick={() => void word()}><Download aria-hidden="true" className="size-4" />Word</button>}
+                                <button type="button" className={button} disabled={busy || !items.length} title="Tải file Word để sửa tiếp" onClick={() => void word(key)}><Download aria-hidden="true" className="size-4" />Word</button>
                             </div></div></li>)}</ul>
                     <p className="border-t border-stone-200 px-4 py-2.5 text-xs text-stone-600">Bấm PDF thì hộp thoại in hiện ra, ở mục máy in chọn “Lưu dưới dạng PDF”. Bấm Word thì file tải thẳng về máy.</p>
                     {wordFailed && <p role="alert" className="border-t border-stone-200 px-4 py-2.5 text-sm font-semibold text-amber-900">Chưa tạo được file Word. Thử bấm lại, hoặc tải bản PDF.</p>}

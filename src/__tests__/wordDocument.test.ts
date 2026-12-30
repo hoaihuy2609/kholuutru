@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 import { describe, expect, it } from 'vitest';
-import { wordBodyXml, wordFile, WORD_TEXT_WIDTH, type WordCell, type WordParagraph } from '../utils/wordDocument';
+import { wordBodyXml, wordFile, WORD_PAGES, type WordCell, type WordParagraph } from '../utils/wordDocument';
 
 const paragraph = (text: string, extra: Partial<WordParagraph> = {}): WordParagraph => ({ kind: 'paragraph', align: 'left', runs: [{ text, size: 11 }], ...extra });
 const cell = (text: string, extra: Partial<WordCell> = {}): WordCell => ({ colSpan: 1, rowSpan: 1, padding: [0, 0, 0, 0], blocks: [paragraph(text)], ...extra });
@@ -34,8 +34,8 @@ describe('file Word', () => {
         expect(xml).toContain('w:orient="landscape"');
         expect(xml).toContain('Ma trận');
         expect(await zip.file('word/footer1.xml')!.async('string')).toContain(' PAGE ');
-        // Bề rộng phần chữ là 277 mm, đúng bằng bản in.
-        expect(Math.abs(WORD_TEXT_WIDTH / 1440 * 25.4 - 277)).toBeLessThan(.2);
+        // Bề rộng phần chữ đúng bằng bản in: ma trận 277 mm, đề 180 mm.
+        for (const [page, width] of [[WORD_PAGES.ngang, 277], [WORD_PAGES.doc, 180]] as const) expect(Math.abs((page.width - 2 * page.side) / 1440 * 25.4 - width)).toBeLessThan(.2);
         expect(Object.values(zip.files).some(file => file.dir)).toBe(false);
     });
 });
