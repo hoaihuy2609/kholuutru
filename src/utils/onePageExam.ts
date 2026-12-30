@@ -22,6 +22,12 @@ export const TYPES: { type: QType; part: string; name: string; head: string; ban
     { type: 'tu_luan', part: 'III', name: 'Trả lời ngắn', head: 'bg-amber-800', band: 'bg-amber-100 text-amber-950', body: 'bg-amber-50' },
     { type: 'written', part: 'IV', name: 'Tự luận', head: 'bg-emerald-800', band: 'bg-emerald-100 text-emerald-950', body: 'bg-emerald-50' },
 ];
+/** Số câu còn thiếu, đang dư so với bảng số câu, ghi rõ từng dạng: "1 câu Trắc nghiệm, 2 Tự luận"; đủ thì để trống. */
+export function countGaps(wanted: Readonly<Record<QType, number>>, have: Readonly<Record<QType, number>>) {
+    const list = (sign: number) => TYPES.map(({ type, name }) => ({ name, count: sign * (wanted[type] - have[type]) })).filter(({ count }) => count > 0)
+        .map(({ name, count }, index) => count + (index ? ' ' : ' câu ') + name).join(', ');
+    return { missing: list(1), surplus: list(-1) };
+}
 export const typeOf = (type: string) => TYPES.find(item => item.type === type)!;
 export const LEVEL_NAMES = ['', 'Nhận biết', 'Thông hiểu', 'Vận dụng'];
 export const LEVEL_SHORT = ['', 'NB', 'TH', 'VD'];

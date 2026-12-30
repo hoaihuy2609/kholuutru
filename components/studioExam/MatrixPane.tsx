@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { AlertCircle, ChevronDown, CircleCheck, ListChecks, LockKeyhole, Minus, PenLine, Plus, Shuffle, SlidersHorizontal, TextCursorInput, Trash2, Wand2, X } from 'lucide-react';
-import { cellName, COLS, editPlan, essayPrice, FIXED_POINTS, LESSONS, LEVEL_NAMES, MAX_COUNT, partScore, planTotal, pointOf, priceOf, TYPES, typeOf, type Bank, type Exam, type Plan, type PlanField, type Points, type QType, type Ratio, type Sel, type Wanted } from '../../src/utils/onePageExam';
+import { cellName, COLS, countGaps, editPlan, essayPrice, FIXED_POINTS, LESSONS, LEVEL_NAMES, MAX_COUNT, partScore, planTotal, pointOf, priceOf, TYPES, typeOf, type Bank, type Exam, type Plan, type PlanField, type Points, type QType, type Ratio, type Sel, type Wanted } from '../../src/utils/onePageExam';
 import { button, field, Modal, primary, Stepper, Toggle, vn } from '../onePageExam/controls';
 
 export const FRAME = { wanted: { trac_nghiem: 12, dung_sai: 2, tu_luan: 4, written: 2 } as Wanted, ratio: [40, 30, 30] as Ratio, duration: 45,
@@ -126,12 +126,11 @@ export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelec
     const inCol = (key: string) => LESSONS.reduce((sum, lesson) => sum + (counts[lesson.id + '|' + key] ?? 0), 0);
     const plan: Plan = { wanted, points, own: exam.own }, mixed = COLS.filter(col => col.type === 'trac_nghiem').reduce((sum, col) => sum + inCol(col.key) * pointOf(col, points), 0);
     const shared = Object.fromEntries(TYPES.map(({ type }) => [type, COLS.filter(col => col.type === type).reduce((sum, col) => sum + inCol(col.key), 0)])) as Wanted;
-    const missing = TYPES.reduce((sum, { type }) => sum + Math.max(0, wanted[type] - shared[type]), 0), over = TYPES.filter(({ type }) => shared[type] > wanted[type]).map(({ type, name }) => (shared[type] - wanted[type]) + ' câu ' + name).join(', ');
+    const { missing, surplus } = countGaps(wanted, shared);
     const inCell = sel ? exam.items.filter(item => { const candidate = bank.byId.get(item.id)!; return candidate.lesson === sel.lesson && candidate.col === sel.col; }) : [];
     const line = 'border-b border-r border-stone-200 ';
 
 
-    const surplus=TYPES.reduce((sum,{type})=>sum+Math.max(0,shared[type]-wanted[type]),0);
     const selectedLabel = sel ? cellName(sel.lesson, sel.col) : '';
     const [showMatrix,show]=useState(true);
     useEffect(()=>{if(sel?.id)show(true)},[sel?.id]);
@@ -142,8 +141,8 @@ export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelec
           <div className="secTitle">
             <h2 id="mt-ten"><button onClick={()=>show(!showMatrix)} aria-expanded={showMatrix}>Ma trận<ChevronDown size={17}/></button></h2>
             <div className="status" role="status">
-              {missing>0&&<span className="short"><AlertCircle size={15}/>Thiếu {missing} câu</span>}
-              {surplus>0&&<span className="over" title={over}><AlertCircle size={15}/>Dư {surplus} câu</span>}
+              {missing&&<span className="short"><AlertCircle size={15}/>Thiếu {missing}</span>}
+              {surplus&&<span className="over"><AlertCircle size={15}/>Dư {surplus}</span>}
               {!surplus&&!missing&&<span className="enough"><CircleCheck size={15}/>{exam.items.length?'Đủ '+exam.items.length+'/'+exam.items.length+' câu':'Chưa có câu'}</span>}
             </div>
             <button className="tune" title="Tùy chỉnh thêm" aria-label="Tùy chỉnh thêm" onClick={()=>extras(true)}><SlidersHorizontal size={17} aria-hidden="true"/>Tùy chỉnh thêm</button>

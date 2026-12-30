@@ -4,7 +4,7 @@ import 'katex/dist/katex.min.css';
 import '../../src/fonts/latin-modern/latin-modern.css';
 import { DEFAULT_EXAM_STYLE, type ExamStyleConfig } from '../../src/services/examLatexService';
 import { examImageKey, examImageWidth, type ExamImageWidths } from '../../src/utils/examImageSizes';
-import { balancePlan, canBalance, carryMarks, cellName, cellOf, colOf, deriveExam, LESSONS, loadBank, makeExam, mostEssay, partScore, pickOne, planTotal, priceOf, pointOf, readEssays, selOf, sortIds, twinExam, typeOf, TYPES, COLS, type Plan, type Bank, type BankEntry, type Points, type QType, type Ratio, type Sel, type Wanted } from '../../src/utils/onePageExam';
+import { balancePlan, canBalance, carryMarks, cellName, cellOf, colOf, deriveExam, LESSONS, loadBank, makeExam, mostEssay, partScore, pickOne, planTotal, priceOf, pointOf, readEssays, selOf, sortIds, twinExam, typeOf, TYPES, COLS, countGaps, type Plan, type Bank, type BankEntry, type Points, type QType, type Ratio, type Sel, type Wanted } from '../../src/utils/onePageExam';
 import { followPrice, type Mark, type Marks } from '../../src/utils/essayMarks';
 import { FRAME, MatrixPane } from './MatrixPane';
 import { ExamPane, type Flash, type View } from './ExamPane';
@@ -287,7 +287,7 @@ function Builder({ bank }: { bank: Bank }) {
         selectedImage: imageItem ? image : undefined, hasEdits: exam.editedKeys.size > 0,
         setView: openView,
         onSelect: selectQuestion, onRemove: remove, onTwin: twin, onMark: setMark, onSay: say, onHeader: () => setOpen('dau'),
-        onPick: (id: string) => setPicking({ mode: 'swap', id }), onAdd: (type: QType) => setPicking({ mode: 'add', type }),
+        onPick: (id: string) => setPicking({ mode: 'swap', id }),
         onImage: (id: string, src: string, label: string, original: number) => setImage({ id, src, label, original }),
         onOutcome: (keys: string[], text: string) => change({ outcomes: { ...outcomes, ...Object.fromEntries(keys.map(key => [exam.stable(key), text])) } }, 'Đã sửa một yêu cầu cần đạt.'),
         onClearEdits: () => change({ outcomes: {} }, 'Đã trả các yêu cầu cần đạt về như cũ.'),
@@ -321,7 +321,7 @@ function Builder({ bank }: { bank: Bank }) {
         </div>
         {picking && <BankDrawer key={JSON.stringify(picking)} bank={bank} picking={picking} chosen={chosen} outcomes={outcomes} onUse={use} onClose={() => setPicking(undefined)}
             title={picking.mode === 'swap' ? 'Chọn câu thay cho ' + nameOf(picking.id) : 'Thêm câu ' + typeOf(picking.type).name} />}
-        {open === 'tai' && <DownloadDialog bare largeSpec exam={exam} scale={scale} missing={TYPES.reduce((sum, { type }) => sum + Math.max(0, wanted[type] - inType(chosen, type)), 0)} extraCount={TYPES.reduce((sum, { type }) => sum + Math.max(0, inType(chosen, type) - wanted[type]), 0)} config={config} shown={shown} setConfig={setConfig} extra={extra} setExtra={value => setState(previous => ({ ...previous, extra: { ...previous.extra, ...value } }))}
+        {open === 'tai' && <DownloadDialog bare largeSpec exam={exam} scale={scale} gaps={countGaps(wanted, Object.fromEntries(TYPES.map(({ type }) => [type, inType(chosen, type)])) as Wanted)} config={config} shown={shown} setConfig={setConfig} extra={extra} setExtra={value => setState(previous => ({ ...previous, extra: { ...previous.extra, ...value } }))}
             mix={mix} setMix={value => setState(previous => ({ ...previous, mix: { ...previous.mix, ...value } }))} onClose={() => setOpen('')} />}
         {open === 'dau' && <HeaderForm config={config} setConfig={setConfig} onClose={() => setOpen('')} />}
         <div className="pointer-events-none fixed inset-x-0 bottom-4 z-20 flex flex-col items-center gap-2 px-4" aria-live="polite">
@@ -886,7 +886,10 @@ const STUDIO_CSS = `
     :where(.studio) .studioImageBar button[aria-label]:enabled:hover { background: var(--sv); }
     :where(.studio) .matrix .secTitle { flex-wrap: wrap; }
     :where(.studio) .matrix .secTitle h2 { flex-shrink: 0; }
-    :where(.studio) .matrix .status { flex-shrink: 0; }
+    /* Dòng báo thiếu, dư nằm riêng một hàng vì có ghi tên từng dạng câu. */
+    :where(.studio) .matrix .status { order: 1; width: 100%; margin-left: 0; flex-wrap: wrap; }
+    :where(.studio) .matrix .status svg { flex-shrink: 0; }
+    :where(.studio) .matrix .tune { margin-left: auto; }
     @media (max-width: 899px) {
         :where(.studio) .wipe { width: 40px; }
         :where(.studio) button,
@@ -914,15 +917,12 @@ const STUDIO_CSS = `
     @media (max-width: 560px) {
         :where(.studio) .matrix .secTitle { justify-content: flex-start; }
         :where(.studio) .matrix .secTitle .tune { margin-left: auto; gap: 4px; padding: 0 6px; font-size: 11px; }
-        :where(.studio) .matrix .status { margin-left: auto; }
-        :where(.studio) .matrix .status:has(span+span) { order: 1; width: 100%; margin-left: 0; }
         :where(.studio) .matrix .focusBox { padding-inline: 7px; }
         :where(.studio) .jump .addPick { margin-left: auto; }
         :where(.studio) .jump:has(.links button:nth-child(4)) .links { gap: 4px; }
         :where(.studio) .jump:has(.links button:nth-child(4)) button { padding-inline: 5px; }
     }
     @media (max-width: 365px) {
-        :where(.studio) .matrix .status { order: 1; width: 100%; margin-left: 0; }
         :where(.studio) .focusHead strong { font-size: 11px; }
         :where(.studio) .jump button { padding-inline: 6px; }
         :where(.studio) .jump:has(.links button:nth-child(4)) button { padding-inline: 3px; }

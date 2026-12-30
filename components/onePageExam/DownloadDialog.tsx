@@ -21,8 +21,8 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
     return <fieldset className="space-y-2.5 border-t border-stone-200 pt-3"><legend className="float-left mb-2 w-full text-sm font-bold text-stone-900">{title}</legend><div className="clear-both space-y-2.5">{children}</div></fieldset>;
 }
 
-export function DownloadDialog({ exam, scale, missing, extraCount, config, shown, setConfig, extra, setExtra, mix, setMix, onClose, bare = false, largeSpec = false }: {
-    exam: Exam; scale: number; missing: number; extraCount: number; config: ExamStyleConfig; shown: ExamStyleConfig; setConfig: (patch: Partial<ExamStyleConfig>) => void;
+export function DownloadDialog({ exam, scale, gaps, config, shown, setConfig, extra, setExtra, mix, setMix, onClose, bare = false, largeSpec = false }: {
+    exam: Exam; scale: number; gaps: { missing: string; surplus: string }; config: ExamStyleConfig; shown: ExamStyleConfig; setConfig: (patch: Partial<ExamStyleConfig>) => void;
     extra: Extra; setExtra: (patch: Partial<Extra>) => void; mix: Mix; setMix: (patch: Partial<Mix>) => void; onClose: () => void; /** Bỏ thanh tiêu đề của hộp, thay bằng nút Quay lại ở cột trái. */ bare?: boolean;
     /** Ma trận và bản đặc tả chữ lớn, cả khi xem lẫn khi in. */ largeSpec?: boolean;
 }) {
@@ -66,9 +66,9 @@ export function DownloadDialog({ exam, scale, missing, extraCount, config, shown
         <div className="grid items-start gap-4 min-[900px]:grid-cols-[360px_minmax(0,1fr)]">
             <div className={'space-y-4 ' + column + (bare ? taller : tall)}>
                 {bare && <div className="sticky top-0 z-10 !-mb-1 hidden bg-[#f8f9fd] pb-2 min-[900px]:block"><button type="button" className="-ml-1 inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-sm font-semibold text-stone-700 hover:bg-stone-200/60" title="Đóng trang tải về (Esc)" onClick={onClose}><ArrowLeft aria-hidden="true" className="size-4" />Quay lại</button></div>}
-                {(Math.abs(doc.totalScore - scale) > 1e-6 || missing > 0 || extraCount > 0) && <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950" role="status">
+                {(Math.abs(doc.totalScore - scale) > 1e-6 || gaps.missing || gaps.surplus) && <p className="rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950" role="status">
                     {Math.abs(doc.totalScore - scale) > 1e-6 && <strong>Đề đang có {vn(doc.totalScore)} điểm, chưa đúng thang {vn(scale)} điểm. </strong>}
-                    {(missing > 0 || extraCount > 0) && <>So với bảng 1, ma trận {[missing > 0 && 'còn thiếu ' + missing + ' câu', extraCount > 0 && 'đang dư ' + extraCount + ' câu'].filter(Boolean).join(', ')}. </>}Vẫn tải được, muốn sửa thì đóng hộp này.</p>}
+                    {(gaps.missing || gaps.surplus) && <>So với bảng số câu, ma trận {[gaps.missing && 'còn thiếu ' + gaps.missing, gaps.surplus && 'đang dư ' + gaps.surplus].filter(Boolean).join('; ')}. </>}Vẫn tải được, muốn sửa thì đóng hộp này.</p>}
                 <section className={card} aria-labelledby="b3-tai">
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 px-4 py-3"><h3 id="b3-tai" className="font-bold">3 file của đề này</h3>
                         <button type="button" className={primary} disabled={busy || !items.length} onClick={() => void print([jobs.de(), jobs.dapan(), jobs.matran()])}><Printer aria-hidden="true" className="size-4" />{busy ? 'Đang mở trang in…' : 'Tải cả 3 file'}</button></div>
