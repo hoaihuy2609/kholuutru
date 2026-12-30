@@ -210,6 +210,30 @@ describe('tỉ lệ mức độ', () => {
     });
 });
 
+describe('đề khác, cùng ma trận với câu nhiều ý', () => {
+    const line = LESSON_LINES.filter(item => item.lesson === 25)[0].id;
+    const trueFalse = (id: string, levels: number[]) => ({ item: { id, questionNo: '1', qText: id, type: 'dung_sai',
+        statements: levels.map((level, index) => ({ label: 'abcd'[index], claim: 'Ý', verdict: true, cognitive_level: level })) } as unknown as SelectedQuestionItem,
+        chapterId: 'g10-ch3', grade: 10, outcomes: [], lesson: 25, specLines: levels.map(() => line), competencies: levels.map(() => '1.1') }) as unknown as BankEntry;
+    const scores = (bank: ReturnType<typeof loadBank>, ids: string[]) => deriveExam(bank, ids, frame.points, {}, {}, {}).doc.levelScores;
+    it('chọn các câu bù nhau để tổng điểm từng mức như đề cũ', () => {
+        const bank = loadBank([trueFalse('a', [1, 1, 2, 3]), trueFalse('b', [1, 2, 2, 3]), trueFalse('c', [1, 1, 1, 3]), trueFalse('d', [2, 2, 2, 3]), trueFalse('e', [3, 3, 3, 3])]);
+        for (let time = 0; time < 5; time++) {
+            const { chosen, kept } = twinExam(bank, ['a', 'b'], frame.points, new Set(['a', 'b']));
+            expect([...chosen].sort()).toEqual(['c', 'd']);
+            expect(kept).toBe(0);
+            expect(scores(bank, chosen)).toEqual(scores(bank, ['a', 'b']));
+        }
+    });
+    it('kho không còn câu khác thì giữ câu cũ, không lặp câu', () => {
+        const bank = loadBank([trueFalse('a', [1, 1, 2, 3]), trueFalse('b', [1, 2, 2, 3]), trueFalse('c', [1, 1, 1, 3])]);
+        const { chosen, kept } = twinExam(bank, ['a', 'b'], frame.points, new Set());
+        expect(new Set(chosen).size).toBe(2);
+        expect(chosen).toContain('c');
+        expect(kept).toBe(1);
+    });
+});
+
 describe('điểm câu Đúng/Sai', () => {
     it('đổi điểm mỗi câu thì giữ số câu, dạng khác bù cho đủ thang điểm', () => {
         const half = editPlan(frame, 'gia', 'dung_sai', 0.5, true, 10, 0).plan!;
