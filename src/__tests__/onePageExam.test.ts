@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SelectedQuestionItem } from '../services/examLatexService';
 import { LESSON_LINES } from '../data/lessonLines';
 import { dropPart, followPrice, restorePart, setPart, setStep, type Marks } from '../utils/essayMarks';
-import { balancePlan, canBalance, carryMarks, deriveExam, editPlan, goalsOf, LESSONS, loadBank, makeExam, pickOne, planTotal, sortIds, twinExam, TYPES,
+import { balancePlan, canBalance, carryMarks, countGaps, deriveExam, editPlan, goalsOf, LESSONS, loadBank, makeExam, pickOne, planTotal, sortIds, twinExam, TYPES,
     type BankEntry, type Plan, type PlanField, type QType, type Wanted } from '../utils/onePageExam';
 
 const frame: Plan = { wanted: { trac_nghiem: 12, dung_sai: 2, tu_luan: 4, written: 2 },
@@ -67,6 +67,15 @@ const essay = (id: string, lesson = 25): BankEntry => {
             marking: [{ text: claim + ' 1', points: 0.25 }, { text: claim + ' 2', points: 0.25 }] })) } as unknown as SelectedQuestionItem };
 };
 const totals = (exam: { doc: { totalScore: number; units: { points: number }[] } }) => [exam.doc.totalScore, ...exam.doc.units.map(unit => unit.points)];
+
+describe('báo thiếu, dư câu', () => {
+    const wanted = { trac_nghiem: 16, dung_sai: 2, tu_luan: 4, written: 2 };
+    it('ghi rõ thiếu, dư ở dạng nào', () => {
+        expect(countGaps(wanted, { ...wanted, trac_nghiem: 15 })).toEqual({ missing: '1 câu Trắc nghiệm', surplus: '' });
+        expect(countGaps(wanted, { trac_nghiem: 18, dung_sai: 0, tu_luan: 3, written: 2 })).toEqual({ missing: '2 câu Đúng/Sai, 1 Trả lời ngắn', surplus: '2 câu Trắc nghiệm' });
+        expect(countGaps(wanted, wanted)).toEqual({ missing: '', surplus: '' });
+    });
+});
 
 describe('điểm tự luận', () => {
     const bank = loadBank([essay('x'), essay('y')]);

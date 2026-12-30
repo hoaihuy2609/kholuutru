@@ -1,15 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { Columns2, Eye, EyeOff, FileText, Plus, Table2, Shuffle, FilePenLine, RotateCcw, X } from 'lucide-react';
+import { Columns2, Eye, EyeOff, FileText, Table2, Shuffle, FilePenLine, RotateCcw, X } from 'lucide-react';
 import type { ExamStyleConfig } from '../../src/services/examLatexService';
 import { matrixExportHtml } from '../../src/utils/matrixExportPrint';
 import { answerOf } from '../../src/utils/examShuffle';
-import { goalLabel, goalsOf, questionLabel, TYPES, typeOf, type Bank, type Exam, type QType, type Sel } from '../../src/utils/onePageExam';
+import { goalLabel, goalsOf, questionLabel, TYPES, typeOf, type Bank, type Exam, type Sel } from '../../src/utils/onePageExam';
 import { dropPart, partTotal, restorePart, setPart, setStep, type Mark, type Marks } from '../../src/utils/essayMarks';
 import { MARKING_STEP } from '../../src/utils/writtenQuestion';
 import { EXAM_CSS, examBody, Paper, questionHtml, solutionHtml, specParts, withPartPoints } from '../onePageExam/Paper';
 import { originalImageSize } from './ImageSizeBar';
-import { button, card, vn } from '../onePageExam/controls';
+import { card, vn } from '../onePageExam/controls';
 
 export type View = 'de' | 'dacta';
 
@@ -59,13 +59,13 @@ export interface Flash { ids: string[]; at: number; act?: string; scroll?: boole
 /** Màn hình hẹp: hàng nút nằm ngay trên đề nên phần bị che ở đầu trang cao hơn. */
 const narrow = () => matchMedia('(max-width: 899px)').matches;
 
-export function ExamPane({ bar, selectedImage, bank, exam, config, partPoints, view, setView, sel, onSelect, flash, showAnswers, setShowAnswers, outcomes, marks, onPick, onRemove, onAdd, onImage, onHeader, onTwin, onOutcome, onJump, hasEdits, onClearEdits, onMark, onSay, most, visible, beside = false, compact = false, closeLabel, onBeside }: {
+export function ExamPane({ bar, selectedImage, bank, exam, config, partPoints, view, setView, sel, onSelect, flash, showAnswers, setShowAnswers, outcomes, marks, onPick, onRemove, onImage, onHeader, onTwin, onOutcome, onJump, hasEdits, onClearEdits, onMark, onSay, most, visible, beside = false, compact = false, closeLabel, onBeside }: {
     /** Chỗ trên thanh đầu trang để đặt hàng nút của đề; không có thì hàng nút nằm ngay trên đề. */
     bar: HTMLElement | null;
     selectedImage?: { id: string; src: string };
     bank: Bank; exam: Exam; config: ExamStyleConfig; partPoints: boolean; view: View; setView: (view: View) => void; sel?: Sel; onSelect: (id: string) => void;
     flash: Flash; showAnswers: boolean; setShowAnswers: (value: boolean) => void; outcomes: Record<string, string>; marks: Marks;
-    onPick: (id: string) => void; onRemove: (id: string) => void; onAdd: (type: QType) => void; onImage: (id: string, src: string, label: string, original: number) => void;
+    onPick: (id: string) => void; onRemove: (id: string) => void; onImage: (id: string, src: string, label: string, original: number) => void;
     onHeader: () => void; onTwin: () => void; onOutcome: (keys: string[], text: string) => void; onJump: (id: string) => void; hasEdits: boolean; onClearEdits: () => void;
     /** Đổi điểm hoặc bỏ ý của một câu tự luận; `most` là điểm cao nhất của một câu. */
     onMark: (id: string, mark: Mark, text: string, warn?: string) => void; onSay: (text: string) => void; most: number;
@@ -341,9 +341,7 @@ export function ExamPane({ bar, selectedImage, bank, exam, config, partPoints, v
         </div>}</>}
         {view === 'de' && <>
             {items.length ? sheet
-                : <div className={card + ' emptyExam px-6 py-12 text-center'}><p className="text-lg font-bold">Đề chưa có câu nào</p><p className="mx-auto mt-1 max-w-md text-sm text-stone-700">Gõ số câu vào từng ô của ma trận, web lấy câu đúng bài và đúng mức của ô đó. Muốn tự chọn từng câu thì dùng các nút dưới đây.</p></div>}
-            <div className={card + ' flex flex-wrap items-center gap-2 p-3'}><span className="mr-1 text-sm font-semibold">Tự chọn câu để thêm:</span>
-                {TYPES.map(({ type, name }) => <button key={type} type="button" className={button} onClick={() => onAdd(type)}><Plus aria-hidden="true" className="size-4" />{name}</button>)}</div>
+                : <div className={card + ' emptyExam px-6 py-12 text-center'}><p className="text-lg font-bold">Đề chưa có câu nào</p><p className="mx-auto mt-1 max-w-md text-sm text-stone-700">Gõ số câu vào từng ô của ma trận, web lấy câu đúng bài và đúng mức của ô đó. Muốn tự chọn từng câu thì bấm vào ô đó rồi bấm “Tự chọn câu”.</p></div>}
         </>}
         {view === 'dacta' && (items.length ? <>
             {!bar && <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-stone-700">Bấm ô yêu cầu cần đạt để sửa chữ, bấm mã C1, C2… để xem câu đó.
