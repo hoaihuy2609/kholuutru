@@ -167,8 +167,7 @@ class Reader {
     private definitions(list: Element): WordBlock[] {
         return [...list.querySelectorAll('dt')].map(term => {
             const detail = term.nextElementSibling!, hanging = Math.round((detail.getBoundingClientRect().left - term.getBoundingClientRect().left) * TWIP);
-            const code = this.flow(term)[0], text = this.flow(detail)[0];
-            const runs = [code, text].map(block => block?.kind === 'paragraph' ? block.runs : []), last = runs[0][runs[0].length - 1];
+            const runs = [term, detail].map(part => this.flow(part).flatMap(block => block.kind === 'paragraph' ? block.runs : [])), last = runs[0][runs[0].length - 1];
             if (last && 'text' in last) last.text += '\t';
             return { kind: 'paragraph', align: 'both', hanging, after: 17, runs: [...runs[0], ...runs[1]] };
         });
@@ -208,12 +207,12 @@ class Reader {
             target.style.whiteSpace = before;
             return fits && !target.querySelector('img, table');
         };
-        if (style.display === 'grid' && items.every(oneLine)) return rows.map((row, index): WordParagraph => ({
+        // Chỉ dùng tab khi mỗi phần đúng một đoạn; phần có nhiều đoạn (như chú giải mã năng lực) phải vào bảng, nếu không sẽ rớt chữ.
+        const single = (item: Element) => { const [block, more] = this.flow(item); return !more && block?.kind === 'paragraph' ? block.runs : undefined; };
+        const lines = style.display === 'grid' && items.every(oneLine) ? rows.map(row => row.map(single)) : [];
+        if (lines.length && lines.every(line => line.every(Boolean))) return lines.map((line, index): WordParagraph => ({
             kind: 'paragraph', align: 'left', before: index ? gap : 0, tabs: starts.slice(1),
-            runs: row.flatMap((item, at) => {
-                const block = this.flow(item)[0], runs = block?.kind === 'paragraph' ? block.runs : [];
-                return at ? [{ ...this.run('\t', item) }, ...runs] : runs;
-            }),
+            runs: line.flatMap((runs, at) => at ? [this.run('\t', rows[index][at]), ...runs!] : runs!),
         }));
         const total = Math.round(element.getBoundingClientRect().width * TWIP), edges = [...starts, total], rule = px(style.borderBottomWidth) ? hex(style.borderBottomColor) : undefined;
         return [{
