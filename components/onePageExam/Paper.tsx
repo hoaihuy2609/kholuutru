@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { DEFAULT_EXAM_STYLE, examPrintDocument, renderExamPrintBody, renderExamVariantsBody, type ExamStyleConfig, type SelectedQuestionItem } from '../../src/services/examLatexService';
-import { examVariantsSheetHtml, type ExamVariant } from '../../src/utils/examShuffle';
+import { answerOf, examVariantsSheetHtml, type ExamVariant } from '../../src/utils/examShuffle';
+import { tidySolution } from '../../src/utils/solutionText';
 import { paginateSpecification } from '../../src/utils/matrixExportPrint';
 
 /** CSS của trang in, đổi để dùng được trong một khung nhỏ trên màn hình (shadow root). */
@@ -99,7 +100,7 @@ function printOriginalOrder(exam: HTMLElement[], solutions: HTMLElement[], ids: 
     const originals = new Map(find(exam, '.exam-question[data-question-id]').map(block => [block.dataset.questionId!, block.lastElementChild!]));
     for (const block of find(solutions, '[data-question-id]')) {
         const original = ids.has(block.dataset.questionId!) && originals.get(block.dataset.questionId!);
-        if (original) [...block.children].find(child => child.textContent?.trim() === 'Lời giải:')?.before(original.cloneNode(true));
+        if (original) [...block.children].find(child => child.textContent?.trim() === 'Lời giải tham khảo:')?.before(original.cloneNode(true));
     }
 }
 
@@ -146,13 +147,19 @@ export function questionHtml(item: SelectedQuestionItem) {
     }
     return html;
 }
-/** Lời giải (hoặc hướng dẫn chấm) của một câu. */
+/** Lời giải (hoặc hướng dẫn chấm) của một câu, đặt ngay dưới dòng "Đáp án: ..." nên không nhắc lại đáp án. */
 export function solutionHtml(item: SelectedQuestionItem) {
     const template = document.createElement('template');
-    template.innerHTML = renderExamPrintBody([item], { ...bare, exportAnswerTable: false, exportDetailedSolution: true });
+    const question = item.type === 'written' ? item : { ...item, solution: tidySolution(item, answerOf(item)) };
+    template.innerHTML = renderExamPrintBody([question], { ...bare, exportAnswerTable: false, exportDetailedSolution: true });
     const main = template.content.querySelector('main')!;
     const block = main.lastElementChild!.querySelector('[data-question-id]') as HTMLElement | null;
-    if (block && item.type !== 'written') block.querySelector('.exam-question-text')?.remove();
+    if (block && item.type !== 'written') {
+        block.querySelector('.exam-question-text')?.remove();
+        block.querySelectorAll('div').forEach(element => { if (/^(Lời giải tham khảo:|➔ Đáp án: ?[A-D]?)$/.test(element.textContent!.trim())) element.remove(); });
+        block.style.marginBottom = '0';
+        for (const part of block.children) (part as HTMLElement).style.paddingLeft = '0'; // thẳng hàng với dòng Đáp án
+    }
     if (block && item.type === 'written') block.firstElementChild?.remove();
     main.replaceChildren(...(block ? [block] : []));
     return template.innerHTML;

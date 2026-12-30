@@ -7,6 +7,7 @@ import { answerOf } from '../../src/utils/examShuffle';
 import { goalLabel, goalsOf, questionLabel, TYPES, typeOf, type Bank, type Exam, type Sel } from '../../src/utils/onePageExam';
 import { dropPart, partTotal, restorePart, setPart, setStep, type Mark, type Marks } from '../../src/utils/essayMarks';
 import { MARKING_STEP } from '../../src/utils/writtenQuestion';
+import { sourceLine } from '../../src/utils/solutionText';
 import { EXAM_CSS, examBody, Paper, questionHtml, solutionHtml, specParts, withPartPoints } from '../onePageExam/Paper';
 import { originalImageSize } from './ImageSizeBar';
 import { card, vn } from '../onePageExam/controls';
@@ -103,8 +104,6 @@ export function ExamPane({ bar, selectedImage, bank, exam, config, partPoints, v
         box.className = 'answer'; line.className = 'da';
         line.textContent = item.type === 'written' ? 'Hướng dẫn chấm' : 'Đáp án: ' + (item.type === 'dung_sai' ? [...text].map((letter, index) => 'abcd'[index] + ') ' + (letter === 'Đ' ? 'Đúng' : letter === 'S' ? 'Sai' : '?')).join('  ·  ') : text || 'xem lời giải');
         box.innerHTML = solutionHtml(item);
-        // Đáp án đã ghi ở dòng đầu nên bỏ chữ “Lời giải” và dòng đáp án lặp lại của bản in.
-        if (item.type !== 'written') box.querySelectorAll<HTMLElement>('[data-question-id] div').forEach(element => { if (/^(Lời giải:|➔ Đáp án: ?[A-D]?)$/.test(element.textContent!.trim())) element.remove(); });
         const essay = exam.essays.get(item.id);
         if (essay) {
             const more = document.createElement('small');
@@ -120,7 +119,8 @@ export function ExamPane({ bar, selectedImage, bank, exam, config, partPoints, v
         if (text && box.textContent?.trim()===text.trim()) box.replaceChildren();
         box.prepend(line);
         // Ghi rõ nguồn phỏng theo và câu do AI hỗ trợ biên soạn.
-        if (note) { const more = document.createElement('p'); more.className = 'ghi'; more.textContent = note; box.append(more); }
+        const source = sourceLine(item, note);
+        if (source) { const more = document.createElement('p'); more.className = 'ghi'; more.textContent = source; box.append(more); }
         block.append(box);
         if (item.type === 'trac_nghiem') [...block.querySelectorAll('div > b:first-child')].find(mark => !mark.closest('.answer, .tools') && mark.textContent!.trim() === text.trim() + '.')?.parentElement!.classList.add('dung');
     };

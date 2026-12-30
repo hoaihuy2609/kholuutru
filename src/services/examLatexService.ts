@@ -7,6 +7,7 @@ import { normalizeQuestionImageWidth } from '../utils/questionImage';
 import type { QuestionTableData } from '../utils/questionTable';
 import { answerTableParts, examAnswerTableHtml, TRUE_FALSE_KEY_NOTE } from '../utils/examShuffle';
 import { markingRows, partLabel, partTable, pointText, writtenPoints } from '../utils/writtenQuestion';
+import { AI_SOLUTIONS_NOTE, hasAiSolution, tidySolution } from '../utils/solutionText';
 import { layoutStudySolutionImages, studyImageParts, studyImageSrc, studyQuestionIllustrations, type StudyImage } from '../utils/studyImages';
 
 export interface ExamStyleConfig {
@@ -406,14 +407,15 @@ ${Object.entries(TEX_UNICODE).map(([char, value]) => `\\DeclareUnicodeCharacter{
   }
 
   if (config.exportDetailedSolution && sections.length) {
-    out += `\n\\newpage\n{\\centering\\textbf{\\color{primaryColor}\\Large HƯỚNG DẪN GIẢI CHI TIẾT}\\par}\n\\rule{\\linewidth}{0.6pt}\\par\\vspace{3mm}\n`;
+    out += `\n\\newpage\n{\\centering\\textbf{\\color{primaryColor}\\Large HƯỚNG DẪN GIẢI CHI TIẾT}\\par}\n\\rule{\\linewidth}{0.6pt}\\par\\vspace{3mm}\n`
+      + (sections.some(({ list }) => list.some(hasAiSolution)) ? `{\\centering\\small\\itshape ${AI_SOLUTIONS_NOTE}\\par}\\vspace{3mm}\n` : '');
     let count = 1;
     for (const { type, title, list } of sections) {
       if (config.enableSectionTitles && sections.length > 1) out += `\n\\textbf{\\color{primaryColor} ${tex(title)}}\\par\\nopagebreak\\vspace{2mm}\n`;
       if (type === 'written') out += `{\\small\\itshape ${MARKING_NOTE}}\\par\\nopagebreak\\vspace{2mm}\n`;
       list.forEach((question, index) => {
         const number = config.enableSectionTitles ? index + 1 : count++;
-        const { body, sideImages } = layoutStudySolutionImages(question.solution ?? '', question.solutionImages ?? []);
+        const { body, sideImages } = layoutStudySolutionImages(tidySolution(question), question.solutionImages ?? []);
         const rich = mixed(body) + '\n';
         const solution = sideImages.length ? beside(rich, sideImages) : rich;
         if (type === 'written') {
@@ -428,7 +430,7 @@ ${Object.entries(TEX_UNICODE).map(([char, value]) => `\\DeclareUnicodeCharacter{
         const fallback = (steps ?? []).filter(step => step.title || step.text || step.formula).map(step =>
           (step.title ? `\\textbf{${tex(step.title)}:} ` : '') + tex(step.text || '') + (step.formula ? `\n\\[ ${mathTex(step.formula)} \\]` : '')).join('\\par\n');
         out += `\n\\begin{cauhoi}\n\\textbf{${prefix} ${number}:} ${texLines((question.qText || '').replace(/\[image[^\]]*\]/gi, ''))}\n${tableTex(question.questionTable)}`
-          + `\\par\\nopagebreak\\vspace{1mm}{\\centering\\textbf{\\color{blue}Lời giải:}\\par}\\nopagebreak\n`
+          + `\\par\\nopagebreak\\vspace{1mm}{\\centering\\textbf{\\color{blue}Lời giải tham khảo:}\\par}\\nopagebreak\n`
           + (question.solution || !fallback ? solution : fallback + '\n')
           + (type === 'trac_nghiem' && question.correctChoice ? `\\par\\textbf{\\color{green!45!black}$\\Rightarrow$ Đáp án: ${tex(question.correctChoice)}}\n` : '')
           + (verdicts && !question.solution ? `\\par ${verdicts}\n` : '') + '\\end{cauhoi}\n';
@@ -752,6 +754,7 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
         <div class="document-title" style="text-align: center; font-weight: bold; font-size: 14pt; color: ${primaryColor}; border-bottom: 2px solid ${primaryColor}; padding-bottom: 6px; margin-bottom: 18px;">
           HƯỚNG DẪN GIẢI CHI TIẾT
         </div>
+        ${questions.some(hasAiSolution) ? `<p style="text-align: center; font-size: 10pt; font-style: italic; margin: -8px 0 16px;">${AI_SOLUTIONS_NOTE}</p>` : ''}
     `;
 
     const entries = getSolutionEntries([
@@ -775,10 +778,10 @@ export function renderExamPrintBody(questions: SelectedQuestionItem[], config: E
         <div data-question-id="${escapeHtml(q.id)}" style="margin-bottom: 18px; page-break-inside: avoid;">
           <div class="exam-question-text" style="margin-bottom: 6px;"><b>${escapeHtml(config.questionPrefix || 'Câu')} ${qNum}:</b> ${renderStudyImageText(q.qText || '', [primaryImage(q), ...(q.questionImages ?? [])], 'Hình minh họa đề bài')}</div>
           ${renderQuestionTableHtml(q.questionTable)}
-          <div style="text-align: center; color: #0000ff; font-weight: bold; margin: 6px 0 8px 0;">Lời giải:</div>
+          <div style="text-align: center; color: #0000ff; font-weight: bold; margin: 6px 0 8px 0;">Lời giải tham khảo:</div>
           <div style="padding-left: 12px; font-size: 11pt; text-align: justify; text-justify: inter-word;">
             ${q.solution ? `
-              <div style="margin-bottom: 6px; white-space: pre-wrap;">${renderStudySolutionText(q.solution, q.solutionImages)}</div>
+              <div style="margin-bottom: 6px; white-space: pre-wrap;">${renderStudySolutionText(tidySolution(q), q.solutionImages)}</div>
             ` : (q.solutionSteps || q.steps || []).map(s => `
               <div style="margin-bottom: 6px;">
                 ${s.title ? `<b>${escapeHtml(s.title)}:</b> ` : ''}${escapeHtml(s.text || '')}
