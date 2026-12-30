@@ -3,7 +3,7 @@ import { Play } from 'lucide-react';
 import { button, Modal, primary } from '../onePageExam/controls';
 
 /** Mã clip hướng dẫn trên YouTube (phần sau `v=`), để chế độ không công khai. Để trống thì web không hiện hướng dẫn. */
-export const GUIDE_VIDEO = (import.meta.env.VITE_GUIDE_VIDEO as string | undefined) ?? '';
+export const GUIDE_VIDEO: string = '54ZKg2WPFj4';
 const LENGTH = '3:51', KEY = 'pv_huong_dan_v1';
 
 /** Chỉ mời xem một lần trên mỗi máy. Trình duyệt chặn bộ nhớ thì thôi không mời, tránh lần nào mở cũng hiện. */
@@ -22,7 +22,7 @@ export function Guide({ first, onClose }: { first: boolean; onClose: () => void 
             {!playing && <button type="button" className={primary} onClick={() => setPlaying(true)}>Xem hướng dẫn (4 phút)</button>}
         </div> : undefined}>
         <div className="relative aspect-video overflow-hidden rounded-lg bg-stone-900">
-            {playing ? <iframe className="absolute inset-0 size-full border-0" src={'https://www.youtube-nocookie.com/embed/' + GUIDE_VIDEO + '?autoplay=1&rel=0'} title="Clip hướng dẫn soạn đề"
+            {playing ? <iframe className="absolute inset-0 size-full border-0" src={'https://www.youtube-nocookie.com/embed/' + GUIDE_VIDEO + '?autoplay=1&rel=0'} title="Clip hướng dẫn soạn đề" referrerPolicy="strict-origin-when-cross-origin"
                 allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowFullScreen />
                 : <button type="button" className="group absolute inset-0 size-full" aria-label="Xem clip hướng dẫn" onClick={() => setPlaying(true)}>
                     <img src="/huong-dan.webp" alt="" className="size-full object-cover" />
