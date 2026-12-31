@@ -8,6 +8,7 @@ import { parseQuestionCorrections, patchQuestionCorrections, previewQuestionCorr
   type QuestionCorrection, type QuestionCorrectionFile } from '../utils/questionCorrections';
 import { parseCognitiveResult, previewCognitiveResult, type CognitiveResult } from '../utils/cognitiveExchange';
 import { chapterDrafts, setPublished, type PublishBatch } from '../utils/draftPublishing';
+import { chapterLessonRows, removeLessonRows, restoreRemoved, type RemoveBatch } from '../utils/questionRemoval';
 import { parseQuestionCreateFile, planQuestionCreate, undoQuestionCreate, type QuestionCreateBatch, type QuestionCreateFile } from '../utils/questionCreation';
 
 const BLOGS = 'physivault_blogs_local';
@@ -406,6 +407,56 @@ export async function undoPublishChapterDrafts(chapterId: string, batchId: strin
     return {
       [BLOGS]: setPublished(values[BLOGS] ?? [], new Set(batch.blog_ids), false, now),
       [PUBLISH_HISTORY]: history.map(item => item.id === batch.id ? { ...item, undone_at: now } : item),
+      [OUTCOME_SYNC_KEY]: crypto.randomUUID(),
+    };
+  });
+  void syncBlogs();
+}
+
+const REMOVE_HISTORY = 'pv_question_remove_v1';
+
+/** `latest` hỏi máy chủ bản kho mới nhất trước. Ngay sau khi xóa thì đọc luôn kho trên máy, vì lúc đó đang đồng bộ. */
+export async function reviewChapterLessons(chapterId: string, latest = true) {
+  if (latest) await freshLibrary();
+  return chapterLessonRows(await dbGet(BLOGS) ?? [], chapterId);
+}
+
+export async function getRemoveHistory(chapterId: string): Promise<RemoveBatch[]> {
+  const history: RemoveBatch[] = await dbGet(REMOVE_HISTORY) ?? [];
+  return history.filter(batch => batch.chapter_id === chapterId).reverse();
+}
+
+/** Xóa các bài đã chọn cùng câu bên trong. `expected` là số câu người dùng đã xem; kho vừa đổi thì dừng lại để xem lại. */
+export async function removeChapterLessons(chapterId: string, keys: readonly string[], expected: number) {
+  await freshLibrary();
+  await dbUpdateBatch([BLOGS, REMOVE_HISTORY, OUTCOME_SYNC_KEY], values => {
+    const records: RecordItem[] = values[BLOGS] ?? [];
+    const chosen = new Set(keys);
+    const rows = chapterLessonRows(records, chapterId).filter(row => chosen.has(row.key));
+    if (!rows.length || rows.length !== chosen.size || rows.reduce((sum, row) => sum + row.count, 0) !== expected) {
+      throw new Error('Kho vừa thay đổi. Hãy xem lại danh sách rồi chọn lại.');
+    }
+    if (rows.some(row => row.pendingImages)) throw new Error('Có bài còn ảnh đang tải lên. Đợi tải xong rồi xóa.');
+    const { kept, removed } = removeLessonRows(records, chapterId, chosen);
+    const batch: RemoveBatch = { id: crypto.randomUUID(), chapter_id: chapterId, created_at: new Date().toISOString(), count: expected, removed };
+    return {
+      [BLOGS]: kept,
+      [REMOVE_HISTORY]: [...(values[REMOVE_HISTORY] ?? []), batch],
+      [OUTCOME_SYNC_KEY]: batch.id,
+    };
+  });
+  void syncBlogs();
+}
+
+export async function undoRemoveChapterLessons(chapterId: string, batchId: string) {
+  await freshLibrary();
+  await dbUpdateBatch([BLOGS, REMOVE_HISTORY, OUTCOME_SYNC_KEY], values => {
+    const history: RemoveBatch[] = values[REMOVE_HISTORY] ?? [];
+    const batch = history.find(item => item.chapter_id === chapterId && item.id === batchId && !item.undone_at);
+    if (!batch) throw new Error('Không tìm thấy đợt xóa còn có thể hoàn tác.');
+    return {
+      [BLOGS]: restoreRemoved(values[BLOGS] ?? [], batch),
+      [REMOVE_HISTORY]: history.map(item => item.id === batch.id ? { ...item, removed: [], undone_at: new Date().toISOString() } : item),
       [OUTCOME_SYNC_KEY]: crypto.randomUUID(),
     };
   });
