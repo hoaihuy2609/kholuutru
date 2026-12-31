@@ -175,27 +175,47 @@ async function settled(win: Window) {
 }
 
 export interface PrintJob { html: string; paginate?: boolean }
-/** Mở một cửa sổ rồi in lần lượt từng file, mỗi file một hộp thoại in. Trả về false khi trình duyệt không cho mở cửa sổ. */
+/** In ngay trên trang: đã thử với Chrome trên máy tính (Edge, Cốc Cốc cùng loại). Trình duyệt khác và điện thoại có thể in ra cả trang web nên vẫn mở cửa sổ riêng. */
+const printsInPage = () => /Chrome\//.test(navigator.userAgent) && !/Android|Mobile/.test(navigator.userAgent);
+
+/** Đưa một file vào `win` rồi mở hộp thoại in; xong khi người dùng đóng hộp thoại. `closed`: người dùng đã đóng cửa sổ riêng. */
+async function printIn(win: Window, job: PrintJob, closed: () => boolean) {
+    win.document.open();
+    win.document.write(job.html);
+    win.document.close();
+    await settled(win);
+    if (closed()) return;
+    if (job.paginate) paginateSpecification(win.document);
+    const page = document.title;
+    if (win.parent === window) document.title = win.document.title; // tên gợi ý cho file PDF
+    await new Promise<void>(resolve => {
+        const timer = setInterval(() => { if (closed()) finish(); }, 400);
+        const finish = () => { clearInterval(timer); window.removeEventListener('pointerdown', finish); resolve(); };
+        win.addEventListener('afterprint', finish, { once: true });
+        // Trình duyệt không báo đã in xong thì chờ người dùng bấm lại vào trang.
+        window.addEventListener('pointerdown', finish);
+        win.focus();
+        win.print();
+    });
+    document.title = page;
+}
+
+/** In lần lượt từng file, mỗi file một hộp thoại in, ngay trên trang này. Trả về false khi phải mở cửa sổ riêng mà trình duyệt không cho. */
 export async function printJobs(jobs: PrintJob[]) {
-    let popup: Window | null = null;
-    try { popup = window.open('', '_blank'); } catch { popup = null; }
-    if (!popup) return false;
-    const win = popup;
-    for (const job of jobs) {
-        if (win.closed) break;
-        win.document.open();
-        win.document.write(job.html);
-        win.document.close();
-        await settled(win);
-        if (win.closed) break;
-        if (job.paginate) paginateSpecification(win.document);
-        await new Promise<void>(resolve => {
-            const timer = setInterval(() => { if (win.closed) finish(); }, 400);
-            const finish = () => { clearInterval(timer); resolve(); };
-            win.addEventListener('afterprint', finish, { once: true });
-            win.focus();
-            win.print();
-        });
+    if (!printsInPage()) {
+        let popup: Window | null = null;
+        try { popup = window.open('', '_blank'); } catch { popup = null; }
+        if (!popup) return false;
+        const win = popup;
+        for (const job of jobs) if (!win.closed) await printIn(win, job, () => win.closed);
+        return true;
     }
+    const focused = document.activeElement as HTMLElement | null, frame = document.createElement('iframe');
+    frame.setAttribute('aria-hidden', 'true');
+    frame.tabIndex = -1;
+    frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:1300px;height:900px;border:0;visibility:hidden';
+    document.body.append(frame);
+    try { for (const job of jobs) await printIn(frame.contentWindow!, job, () => false); }
+    finally { focused?.focus(); setTimeout(() => frame.remove(), 1000); }
     return true;
 }
