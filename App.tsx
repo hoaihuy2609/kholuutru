@@ -14,6 +14,7 @@ import { useDataStore } from './src/stores/useDataStore';
 import { useExamStore, useBlogStore } from './src/stores/useContentStore';
 import { useShallow } from 'zustand/react/shallow';
 import { syncPendingOnStartup } from './src/services/examService';
+import { opensAllChapters } from './src/data/examChapters';
 import { getStudyLibrary, resumeBlogImageUploads, resumeBlogSync, syncBlogs } from './src/services/blogService';
 import { syncServerTime } from './src/lib/serverTime';
 import { isStudyQuestionGroup, studySectionParams, supportsStudyGroups } from './src/utils/studyLibrary';
@@ -415,6 +416,10 @@ function relatedStudyBlogs(activeBlog: BlogPost, blogs: BlogPost[]) {
   }).slice(0, 4);
 }
 
+/** Link thường chỉ tải chương đầu; ?full=2 tải đủ các chương. */
+const getExamLibrary: typeof getStudyLibrary = (isAdmin, onChecked) =>
+  getStudyLibrary(isAdmin, onChecked, opensAllChapters(window.location.search) ? 'need' : 'skip');
+
 function StudyOnlyApp() {
   const [library, setLibrary] = useState<StudyLibrary>({ blogs: [], lessons: [] });
   const [activeBlog, setActiveBlog] = useState<BlogPost | null>(null);
@@ -445,7 +450,7 @@ function StudyOnlyApp() {
         }} onNextQuestion={nextQuestion} relatedBlogs={relatedStudyBlogs(activeBlog, library.blogs)} onReadRelated={openBlog} />}
         <div hidden={!!activeBlog}>
           <BlogList studyOnly openMatrix isAdmin={false} studyLessons={library.lessons} onReadBlog={openBlog}
-            onLibraryLoaded={setLibrary} getStudyLibrary={getStudyLibrary} />
+            onLibraryLoaded={setLibrary} getStudyLibrary={getExamLibrary} />
         </div>
       </Suspense></ErrorBoundary>
     </main>
@@ -880,7 +885,7 @@ function App() {
     try { return window.sessionStorage.getItem(FULL_WEBSITE_SESSION_KEY) === '1'; }
     catch { return false; }
   });
-  const fullWebsite = requestedMode === '1' || (requestedMode !== '0' && rememberFullWebsite);
+  const fullWebsite = requestedMode === '1' || (requestedMode !== '0' && requestedMode !== '2' && rememberFullWebsite);
 
   useEffect(() => {
     if (requestedMode !== '1' && requestedMode !== '0') return;

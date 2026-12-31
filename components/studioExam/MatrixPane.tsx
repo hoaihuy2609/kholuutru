@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { AlertCircle, ChevronDown, CircleCheck, ListChecks, Minus, PenLine, Plus, Shuffle, SlidersHorizontal, TextCursorInput, Trash2, Wand2, X } from 'lucide-react';
-import { cellName, COLS, countGaps, editPlan, essayPrice, LESSONS, LEVEL_NAMES, levelShare, MAX_COUNT, partScore, planTotal, pointOf, priceOf, TYPES, typeOf, type Bank, type Exam, type Plan, type PlanField, type Points, type QType, type Ratio, type Sel, type Wanted } from '../../src/utils/onePageExam';
+import { cellName, CHAPTERS, COLS, countGaps, editPlan, essayPrice, LESSONS, LEVEL_NAMES, levelShare, MAX_COUNT, partScore, planTotal, pointOf, priceOf, TYPES, typeOf, type Bank, type Exam, type Plan, type PlanField, type Points, type QType, type Ratio, type Sel, type Wanted } from '../../src/utils/onePageExam';
 import { button, field, Modal, primary, Stepper, Toggle, vn } from '../onePageExam/controls';
 
 export const FRAME = { wanted: { trac_nghiem: 12, dung_sai: 2, tu_luan: 4, written: 2 } as Wanted, ratio: [40, 30, 30] as Ratio, duration: 45,
@@ -109,7 +109,7 @@ function Structure({ plan, mixed, scale, auto, live, setAuto, onPlan, onZero }: 
 }
 
 export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelect, wanted, auto, live, setAuto, onPlan, onCell, onQuestion, onAdd, points, scale, ratioOn, setRatioOn, ratio, setRatio, onMake, onFrame, onEmpty, onZero }: {
-    bank: Bank; exam: Exam; chosen: readonly string[]; lessons: readonly number[]; onLesson: (lesson: number, on: boolean) => void;
+    bank: Bank; exam: Exam; chosen: readonly string[]; lessons: readonly number[]; onLesson: (lessons: readonly number[], on: boolean, name?: string) => void;
     sel?: Sel; onSelect: (sel?: Sel) => void; wanted: Wanted; auto: boolean; /** Đang tự bù: bật tự cân và bảng đã đủ điểm. */ live: boolean; setAuto: (value: boolean) => void; onPlan: (plan: Plan, edited?: QType) => void; onCell: (lesson: number, col: string, count: number) => void; onQuestion: (id: string) => void; onAdd: (sel: Sel) => void;
     points: Points; scale: number;
     ratioOn: boolean; setRatioOn: (value: boolean) => void; ratio: Ratio; setRatio: (value: Ratio) => void;
@@ -175,14 +175,19 @@ export function MatrixPane({ bank, exam, chosen, lessons, onLesson, sel, onSelec
                     {TYPES.map(({ type, head }) => <th key={type} colSpan={COLS.filter(col => col.type === type).length} className={line + 'px-0.5 py-1.5 text-xs font-semibold leading-tight text-white ' + head}>{type==='dung_sai'?<>Đúng/<br/>Sai</>:HEADS[type]}</th>)}</tr>
                     <tr>{COLS.map(col => <th key={col.key} title={col.label} data-current={col.key===sel?.col} className={line + 'py-1 text-xs font-semibold ' + typeOf(col.type).band}>{SUBS[col.key]}</th>)}</tr>
 </thead>
-                <tbody>{LESSONS.map(lesson => { const on = lessons.includes(lesson.id); return <tr key={lesson.id} data-lesson={lesson.id} data-active={sel?.lesson===lesson.id}>
+                <tbody>{CHAPTERS.map(chapter => { const own = LESSONS.filter(lesson => lesson.chapter === chapter), used = own.filter(lesson => lessons.includes(lesson.id)); return <Fragment key={chapter.id}>
+                    {CHAPTERS.length > 1 && <tr className="chapterRow"><th scope="rowgroup" colSpan={COLS.length + 1} className={line + 'p-0 text-left'}>
+                        <label className="flex cursor-pointer items-center">
+                            <input type="checkbox" className="shrink-0" checked={used.length === own.length} ref={box => { if (box) box.indeterminate = used.length > 0 && used.length < own.length; }}
+                                aria-label={'Đưa cả ' + chapter.title + ' vào đề'} onChange={event => onLesson(own.map(lesson => lesson.id), event.target.checked, chapter.title.split('.')[0])} />{chapter.title}</label></th></tr>}
+                    {own.map(lesson => { const on = lessons.includes(lesson.id); return <tr key={lesson.id} data-lesson={lesson.id} data-active={sel?.lesson===lesson.id}>
                     <th scope="row" className={line + 'p-0 text-left font-normal ' + (sel?.lesson === lesson.id ? 'bg-amber-100' : '')}>
                         <label className="flex min-h-12 cursor-pointer items-center gap-2 px-2 py-1 hover:bg-stone-100" title={lesson.name}>
-                            <input type="checkbox" className="size-[18px] shrink-0 accent-amber-800" checked={on} aria-label={'Đưa ' + lesson.name + ' vào đề'} onChange={event => onLesson(lesson.id, event.target.checked)} />
+                            <input type="checkbox" className="size-[18px] shrink-0 accent-amber-800" checked={on} aria-label={'Đưa ' + lesson.name + ' vào đề'} onChange={event => onLesson([lesson.id], event.target.checked)} />
                             <span className={'min-w-0 ' + (on ? '' : 'text-stone-500')}><span className="block text-sm font-bold leading-tight">{lesson.short}</span><span className="hidden text-xs leading-tight sm:line-clamp-2">{lesson.title}</span></span></label></th>
                     {COLS.map(col => { const value = counts[lesson.id + '|' + col.key] ?? 0; return <td key={col.key} data-current={col.key===sel?.col} className={line + 'p-0 ' + typeOf(col.type).body}>
                         {on || value ? <Cell label={cellName(lesson.id, col.key)} value={value} on={sel?.lesson === lesson.id && sel.col === col.key}
-                            onSelect={() => onSelect({ lesson: lesson.id, col: col.key })} onCount={count => onCell(lesson.id, col.key, count)} /> : <span className="text-stone-400" aria-hidden="true">–</span>}</td>; })}</tr>; })}</tbody>
+                            onSelect={() => onSelect({ lesson: lesson.id, col: col.key })} onCount={count => onCell(lesson.id, col.key, count)} /> : <span className="text-stone-400" aria-hidden="true">–</span>}</td>; })}</tr>; })}</Fragment>; })}</tbody>
             <tfoot>                    <tr className="tabular-nums"><th scope="row" className={line + 'bg-stone-50 px-2 py-1 text-left text-xs font-semibold'}>Đã chia</th>{TYPES.map(({ type, name }) => <td key={type} colSpan={COLS.filter(col => col.type === type).length} aria-label={'Đã chia ' + shared[type] + ' trên ' + wanted[type] + ' câu ' + name}
                         title={shared[type]===wanted[type]?'Đủ câu':shared[type]>wanted[type]?'Dư '+(shared[type]-wanted[type])+' câu':'Thiếu '+(wanted[type]-shared[type])+' câu'} className={line + 'py-1 text-sm font-bold ' + (shared[type] === wanted[type] ? 'bg-emerald-50 text-emerald-800' : shared[type] > wanted[type] ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800')}>{shared[type]}/{wanted[type]}</td>)}</tr></tfoot></table>
             <div className="distribution">

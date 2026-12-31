@@ -27,7 +27,7 @@ export interface LessonLine {
     alias?: string;
 }
 
-export interface SpecLesson { id: number; chapterId: string; name: string; periods: number }
+export interface SpecLesson { id: number; chapterId: string; name: string; periods?: number }
 
 export const SPEC_LESSONS: readonly SpecLesson[] = [
     { id: 23, chapterId: 'g10-ch3', name: "Bài 23. Năng lượng. Công cơ học", periods: 2 },
@@ -35,6 +35,9 @@ export const SPEC_LESSONS: readonly SpecLesson[] = [
     { id: 25, chapterId: 'g10-ch3', name: "Bài 25. Động năng, thế năng", periods: 2 },
     { id: 26, chapterId: 'g10-ch3', name: "Bài 26. Cơ năng và định luật bảo toàn cơ năng", periods: 2 },
     { id: 27, chapterId: 'g10-ch3', name: "Bài 27. Hiệu suất", periods: 1 },
+    { id: 28, chapterId: 'g10-ch4', name: "Bài 28. Động lượng" },
+    { id: 29, chapterId: 'g10-ch4', name: "Bài 29. Định luật bảo toàn động lượng" },
+    { id: 30, chapterId: 'g10-ch4', name: "Bài 30. Thực hành: Xác định động lượng của vật trước và sau va chạm" },
 ];
 
 type LineSpec = [id: string, lesson: number, level: LessonLine['level'], source: LessonLineSource, reference: string, text: string, alias?: string];
