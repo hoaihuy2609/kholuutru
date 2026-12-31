@@ -6,14 +6,16 @@ import { lessonPool, lessonSelections, lessonTopics, lessonUnits, type LessonCan
 import { buildMatrixExport, defaultMatrixExportSettings, levelShare, type MatrixExportSettings, type LevelShare } from './matrixExport';
 import { TRUE_FALSE_POINTS } from './matrixPoints';
 import { readEssay, type Essay, type Mark, type Marks } from './essayMarks';
+import { EXAM_CHAPTERS, opensAllChapters } from '../data/examChapters';
 import { LESSON_LINES, specLessons, lessonTopicId } from '../data/lessonLines';
 import type { MatrixAllocation } from './matrixPlan';
 import type { SelectedQuestionItem } from '../services/examLatexService';
 
-export const CHAPTER = 'g10-ch3';
-export const CHAPTER_NAME = 'Công, năng lượng, công suất';
-export const LESSONS = specLessons(CHAPTER).map(lesson => ({ id: lesson.id, name: lesson.name,
-    short: 'Bài ' + lesson.id, title: lesson.name.replace(/^Bài \d+\.\s*/, '') }));
+/** Chương đang mở: link thường chỉ có chương đầu, ?full=2 mở đủ. */
+export const CHAPTERS = typeof location !== 'undefined' && opensAllChapters(location.search) ? EXAM_CHAPTERS : EXAM_CHAPTERS.slice(0, 1);
+const CHAPTER_IDS = CHAPTERS.map(chapter => chapter.id);
+export const LESSONS = CHAPTERS.flatMap(chapter => specLessons(chapter.id).map(lesson => ({ id: lesson.id, chapter, name: lesson.name,
+    short: 'Bài ' + lesson.id, title: lesson.name.replace(/^Bài \d+\.\s*/, '') })));
 
 export type QType = 'trac_nghiem' | 'dung_sai' | 'tu_luan' | 'written';
 export const TYPES: { type: QType; part: string; name: string; head: string; band: string; body: string }[] = [
@@ -67,15 +69,15 @@ const traced = (candidate: Cand): Cand => ({ ...candidate, lines: lessonUnits(ca
 /** Câu trong kho như trang ma trận đang dùng; `sourceNote` ghi nguồn hoặc “Câu do AI hỗ trợ biên soạn”. */
 export interface BankEntry extends LessonCandidate { sourceNote?: string }
 
-/** Kho cho bản một trang: chỉ câu của chủ đề đã gắn đủ bài, mức độ và dòng yêu cầu cần đạt. */
+/** Kho cho bản một trang: chỉ câu của các chương đang mở, đã gắn đủ bài, mức độ và dòng yêu cầu cần đạt. */
 export function loadBank(entries: readonly BankEntry[]) {
     const all = entries.flatMap(entry => {
-        if (entry.chapterId !== CHAPTER || !entry.lesson) return [];
+        if (!entry.chapterId || !CHAPTER_IDS.includes(entry.chapterId) || !entry.lesson) return [];
         const item = { ...entry.item, questionImages: readStudyImages(entry.item.questionImages), solutionImages: readStudyImages(entry.item.solutionImages) };
         const levels = questionLevels(item);
         return [traced({ ...entry, item, lesson: entry.lesson, note: entry.sourceNote ?? '', levels, col: item.type + ':' + (hasParts(item.type) ? 0 : levels[0]), lines: [], groups: [] })];
     });
-    const pool = lessonPool(all, [CHAPTER]);
+    const pool = lessonPool(all, CHAPTER_IDS);
     const list = [...pool.byId.values()].filter(candidate => COLS.some(col => col.key === candidate.col));
     return { list, byId: pool.byId };
 }
@@ -276,7 +278,7 @@ export function deriveExam(bank: Bank, chosen: readonly string[], points: Points
     for (const candidate of cands) counts[cellOf(candidate)] = (counts[cellOf(candidate)] ?? 0) + 1;
     const allocations = LESSONS.flatMap(lesson => COLS.flatMap(col => {
         const count = counts[lesson.id + '|' + col.key];
-        return count ? [{ chapterId: CHAPTER, chapter: CHAPTER_NAME, topicId: lessonTopicId(lesson.id), topic: lesson.name, type: col.type,
+        return count ? [{ chapterId: lesson.chapter.id, chapter: lesson.chapter.name, topicId: lessonTopicId(lesson.id), topic: lesson.name, type: col.type,
             level: col.level, count, ...(hasParts(col.type) ? {} : { points: pointOf(col, points) }) } as MatrixAllocation] : [];
     }));
     const topics = lessonTopics(allocations) ?? [];

@@ -349,4 +349,61 @@ describe('blog snapshot sync', () => {
             expect(checked.mock.calls).toEqual([[]]);
         });
     });
+
+    describe('các chương mở sau nằm ở file kho thứ hai', () => {
+        const old = { id: 'năng lượng', is_published: true, studySection: { chapterId: 'g10-ch3' } };
+        const added = { id: 'động lượng', is_published: true, studySection: { chapterId: 'g10-ch4' } };
+        const files = new Map<string, ArrayBuffer>();
+        const opened = async (id: string) => await unpackBlogSnapshot(new Uint8Array(files.get(id)!)) as { id?: string; kind?: string; file_id?: string }[];
+        const forget = () => ['physivault_blogs_reader', 'physivault_blogs_reader_file_id', 'physivault_blogs_later'].forEach(key => mocks.cache.delete(key));
+        beforeEach(async () => {
+            files.clear();
+            mocks.records = [old, added];
+            send.mockImplementation(async (body: FormData) => {
+                const id = 'file-' + (files.size + 1);
+                files.set(id, await (body.get('document') as Blob).arrayBuffer());
+                return telegramResponse(id);
+            });
+            mocks.proxyDownload.mockImplementation(async (id: string) => files.get(id)!);
+            expect(await syncBlogs()).toMatchObject({ success: true, fileId: 'file-2', blogCount: 2 });
+            mocks.index.mockResolvedValue({ data: { telegram_file_id: 'file-2' } });
+        });
+
+        it('tách hai file, file chính không có câu của chương sau; sửa chương đầu thì không gửi lại file sau', async () => {
+            expect(await opened('file-1')).toEqual([added]);
+            expect((await opened('file-2')).map(record => record.id ?? record.file_id)).toEqual(['năng lượng', 'file-1']);
+            mocks.records = [{ ...old, title: 'đã sửa' } as typeof old, added];
+            expect(await syncBlogs()).toMatchObject({ success: true, fileId: 'file-3' });
+            expect((await opened('file-3')).find(record => record.kind)?.file_id).toBe('file-1');
+        });
+
+        it('link thường chỉ tải file chính; mở đủ chương thì tải thêm một lần rồi dùng lại', async () => {
+            forget();
+            mocks.proxyDownload.mockClear();
+            expect((await getStudyLibrary(false, undefined, 'skip')).blogs).toEqual([old]);
+            expect((await getStudyLibrary(false, () => undefined, 'skip')).blogs).toEqual([old]);
+            expect(mocks.proxyDownload.mock.calls).toEqual([['file-2']]);
+            expect((await getStudyLibrary(false, undefined, 'need')).blogs).toEqual([old, added]);
+            expect((await getStudyLibrary(false, () => undefined, 'need')).blogs).toEqual([old, added]);
+            expect(mocks.proxyDownload.mock.calls).toEqual([['file-2'], ['file-1']]);
+        });
+
+        it('trang quản lý lấy bản mới để sửa hay mở trên máy khác đều có đủ câu; thiếu file sau thì không thay kho đang có', async () => {
+            forget();
+            mocks.records = [];
+            const loaded = await fetchBlogsForEditing();
+            expect([loaded.loaded, loaded.blogs, mocks.records]).toEqual([true, [old, added], [old, added]]);
+            forget();
+            mocks.proxyDownload.mockImplementation(async (id: string) => { if (id === 'file-1') throw new Error('mất mạng'); return files.get(id)!; });
+            expect((await fetchBlogsForEditing()).loaded).toBe(false);
+            expect(mocks.records).toEqual([old, added]);
+        });
+
+        it('không tải được chương sau: báo lỗi khi phải có đủ, còn không thì dùng phần đang có', async () => {
+            forget();
+            mocks.proxyDownload.mockImplementation(async (id: string) => { if (id === 'file-1') throw new Error('mất mạng'); return files.get(id)!; });
+            await expect(getStudyLibrary(false, undefined, 'need')).rejects.toThrow('mất mạng');
+            expect((await getStudyLibrary(false)).blogs).toEqual([old]);
+        });
+    });
 });

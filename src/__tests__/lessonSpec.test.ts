@@ -20,15 +20,24 @@ const allocation = (lesson: number, type: MatrixAllocation['type'], level: numbe
 
 describe('lesson lines', () => {
     it('keeps the approved lines verbatim and finds the lesson of a programme row', () => {
-        expect(LESSON_LINES.filter(line => line.source === 'DX').map(line => line.id.slice(8)))
+        expect(LESSON_LINES.filter(line => line.chapterId === chapter && line.source === 'DX').map(line => line.id.slice(8)))
             .toEqual(['P23-B1', 'P23-B2', 'P24-H', 'P24-V', 'P25-B', 'P25-H', 'P25-H2', 'P25-V', 'P25-H3']);
         expect(new Set(LESSON_LINES.map(line => line.id)).size).toBe(LESSON_LINES.length);
-        expect(LESSON_LINES.filter(line => line.source === 'CTP').map(line => line.id)).toHaveLength(8);
+        expect(LESSON_LINES.filter(line => line.chapterId === chapter && line.source === 'CTP').map(line => line.id)).toHaveLength(8);
         expect(lessonLine('g10-ch3-23-V2')?.text).toBe('Vận dụng được công thức tính công trong các bài tập đơn giản.');
         expect(lessonLine('g10-ch3-C1-15')?.text).toBe('Vận dụng được các công thức của chuyển động thẳng biến đổi đều.');
         expect(lessonOfProgrammeRow(chapter, 'g10-ch3-yc07b')).toBe(26);
         expect(lessonOfProgrammeRow(chapter, 'g10-ch3-yc10a')).toBe(27);
         expect(lessonOfProgrammeRow(chapter, 'g10-ch2-yc01')).toBeUndefined();
+    });
+
+    it('knows the approved momentum lines without mixing them into the energy chapter', () => {
+        const momentum = LESSON_LINES.filter(line => line.chapterId === 'g10-ch4');
+        expect(momentum).toHaveLength(30);
+        expect([1, 2, 3, 0].map(level => momentum.filter(line => line.level === level).length)).toEqual([10, 7, 8, 5]);
+        expect(momentum.filter(line => line.alias).every(line => lessonLine(line.alias)?.chapterId === 'g10-ch4')).toBe(true);
+        expect(['yc01', 'yc04', 'yc02', 'yc06', 'yc07'].map(row => lessonOfProgrammeRow('g10-ch4', 'g10-ch4-' + row))).toEqual([28, 28, 29, 29, 30]);
+        expect(LESSON_LINES.filter(line => line.chapterId === chapter)).toHaveLength(48);
     });
 
     it('drops a line whose level differs from the unit and counts alias lines under the SGV line', () => {

@@ -4,7 +4,7 @@ import 'katex/dist/katex.min.css';
 import '../../src/fonts/latin-modern/latin-modern.css';
 import { DEFAULT_EXAM_STYLE, type ExamStyleConfig } from '../../src/services/examLatexService';
 import { examImageKey, examImageWidth, type ExamImageWidths } from '../../src/utils/examImageSizes';
-import { balancePlan, canBalance, carryMarks, cellName, cellOf, colOf, deriveExam, LESSONS, loadBank, makeExam, mostEssay, partScore, pickOne, planTotal, priceOf, pointOf, readEssays, selOf, sortIds, twinExam, typeOf, TYPES, COLS, countGaps, levelShare, type Plan, type Bank, type BankEntry, type Exam, type Points, type QType, type Ratio, type Sel, type Wanted } from '../../src/utils/onePageExam';
+import { balancePlan, canBalance, carryMarks, cellName, cellOf, CHAPTERS, colOf, deriveExam, LESSONS, loadBank, makeExam, mostEssay, partScore, pickOne, planTotal, priceOf, pointOf, readEssays, selOf, sortIds, twinExam, typeOf, TYPES, COLS, countGaps, levelShare, type Plan, type Bank, type BankEntry, type Exam, type Points, type QType, type Ratio, type Sel, type Wanted } from '../../src/utils/onePageExam';
 import { followPrice, type Mark, type Marks } from '../../src/utils/essayMarks';
 import { FRAME, MatrixPane } from './MatrixPane';
 import { ExamPane, type Flash, type View } from './ExamPane';
@@ -14,8 +14,8 @@ import { Guide, GUIDE_VIDEO, guideUnseen } from './Guide';
 import { ImageSizeBar } from './ImageSizeBar';
 import { primary } from '../onePageExam/controls';
 
-/** Đề đang soạn, lưu trên máy của giáo viên. Đổi khóa này là mất đề đang soạn dở. */
-const KEY = 'pv_soan_de_1_trang_v1', PAST_KEY = KEY + '_buoc';
+/** Đề đang soạn, lưu trên máy của giáo viên. Đổi khóa này là mất đề đang soạn dở. Bản nhiều chương lưu riêng: mở lại ở link thường thì câu chương sau không bị bỏ ra. */
+const KEY = 'pv_soan_de_1_trang_v1' + (CHAPTERS.length > 1 ? '_nhieu_chuong' : ''), PAST_KEY = KEY + '_buoc';
 const ALL = LESSONS.map(lesson => lesson.id);
 type Pane = 'matran' | 'de';
 
@@ -254,13 +254,14 @@ function Builder({ bank }: { bank: Bank }) {
         if (added.length) { setSel({lesson,col,id:added[0]}); change({ chosen: next, lessons: withLessons(next) }, text(inside.length + added.length)); light(added, 'new', wide); setView('de'); }
         if (inside.length + added.length < count) say('Kho chỉ có ' + (inside.length + added.length) + ' câu ở ô ' + cellName(lesson, col) + '.');
     }
-    function setLesson(lesson: number, on: boolean) {
-        const rest = ALL.filter(id => id === lesson ? on : lessons.includes(id));
+    /** Đưa vào hoặc bỏ ra một bài, hoặc mọi bài của một chương. */
+    function setLesson(picked: readonly number[], on: boolean, name = 'Bài ' + picked[0]) {
+        const rest = ALL.filter(id => picked.includes(id) ? on : lessons.includes(id));
         if (!rest.length) { say('Đề phải có ít nhất một bài.'); return; }
         // Web không tự lấy câu bài khác lấp vào: giáo viên tự chia lại.
-        const next = on ? chosen : chosen.filter(id => bank.byId.get(id)!.lesson !== lesson), gone = chosen.length - next.length;
-        if (!on && sel?.lesson === lesson) setSel(undefined);
-        change({ lessons: rest, chosen: next }, on ? 'Đã thêm Bài ' + lesson + '. Gõ số câu vào các ô của bài.' : 'Đã bỏ Bài ' + lesson + (gone ? ' cùng ' + gone + ' câu của bài. Chia lại ' + gone + ' câu này cho bài khác nhé.' : '.'));
+        const next = on ? chosen : chosen.filter(id => !picked.includes(bank.byId.get(id)!.lesson)), gone = chosen.length - next.length;
+        if (!on && sel && picked.includes(sel.lesson)) setSel(undefined);
+        change({ lessons: rest, chosen: next }, on ? 'Đã thêm ' + name + '. Gõ số câu vào các ô của bài.' : 'Đã bỏ ' + name + (gone ? ' cùng ' + gone + ' câu của bài. Chia lại ' + gone + ' câu này cho bài khác nhé.' : '.'));
     }
     /** Chọn từ đề: đánh dấu câu và ô của nó. */
     const selectQuestion = (id: string) => setSel(selOf(bank.byId.get(id)!, true));
@@ -605,7 +606,9 @@ const STUDIO_CSS = `
     :where(.studio) .matrix thead tr:nth-child(2) th { color: #6a768d; font-size: 11px; font-weight: 540; padding: 4px 1px; }
     :where(.studio) .matrix thead [rowspan], :where(.studio) .matrix tfoot th { padding-left: 11px; }
     :where(.studio) .matrix [data-lesson] label { padding: 5px 7px 5px 10px; gap: 8px; min-height: 45px; align-items: center; }
-    :where(.studio) .matrix [data-lesson] label:hover { background: var(--sv); }
+    :where(.studio) .matrix [data-lesson] label:hover, :where(.studio) .matrix .chapterRow label:hover { background: var(--sv); }
+    :where(.studio) .matrix .chapterRow th { background: #f8f9fc; }
+    :where(.studio) .matrix .chapterRow label { padding: 5px 7px 5px 10px; gap: 8px; min-height: 34px; font-size: 13px; line-height: 17px; font-weight: 640; }
     :where(.studio) .matrix [data-lesson] label span.block { font-size: 13px; line-height: 17px; font-weight: 640; }
     :where(.studio) .matrix [data-lesson] label .hidden.text-xs {
         font-size: 11.5px;
@@ -783,7 +786,7 @@ const STUDIO_CSS = `
         :where(.studio) .nav .download { font-size: 12px; }
         :where(.studio) .context button { font-size: 11px; height: 30px; }
         :where(.studio) .matrix table col:first-child { width: 27%; }
-        :where(.studio) .matrix [data-lesson] label { padding: 5px; gap: 5px; }
+        :where(.studio) .matrix [data-lesson] label, :where(.studio) .matrix .chapterRow label { padding: 5px; gap: 5px; }
         :where(.studio) .matrix [data-lesson] label span.block { font-size: 12px; }
         :where(.studio) .matrix td input, :where(.studio) .matrix td button { width: 92%; font-size: 14px; }
         :where(.studio) .matrix thead th { font-size: 10px; overflow-wrap: anywhere; }

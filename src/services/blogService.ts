@@ -4,6 +4,7 @@ import { fetchViaCloudflareProxy, TELEGRAM_CHAT_ID, CLOUDFLARE_PROXY_URL, ADMIN_
 import { packBlogSnapshot, unpackBlogSnapshot } from './blogSnapshot';
 import { useBlogStore } from '../stores/useContentStore';
 import { BlogPost, StudyLesson, StudyLibrary, StudyQuestionGroup, StudyQuestionType, StudySection } from '../../types';
+import { isLaterChapter } from '../data/examChapters';
 import { getStudyChapter, isStudyQuestionGroup, isStudyQuestionType, nextStudyQuestionNumber, supportsStudyGroups } from '../utils/studyLibrary';
 import { matchingStudyImportLessons } from '../utils/studyJsonImport';
 import { rememberBlogImages, replaceBlogImageTokens, type BlogImageUpload, type BlogSaveInput } from '../utils/blogImageUploads';
@@ -12,6 +13,8 @@ import { uploadQuestionImageToTelegram } from './tikzService';
 const BLOG_LOCAL_KEY = 'physivault_blogs_local';
 const BLOG_READER_KEY = 'physivault_blogs_reader';
 const BLOG_READER_FILE_ID = 'physivault_blogs_reader_file_id';
+/** File kho thứ hai đang có trên máy: các chương mở sau, kèm mã file để biết còn mới không. */
+const BLOG_LATER_KEY = 'physivault_blogs_later';
 const BLOG_PENDING_SYNC = 'pv_blog_pending_sync';
 const OUTCOME_PENDING_SYNC = 'pv_outcome_pending_sync';
 type LocalBlog = BlogPost & {
@@ -19,10 +22,17 @@ type LocalBlog = BlogPost & {
     uploadedImages?: Record<string, string>;
 };
 type BlogRecord = LocalBlog | StudyLesson;
+/** Nằm trong file kho chính, chỉ tới file kho thứ hai. Không bao giờ có trong kho đang sửa trên máy quản lý. */
+interface LaterFile { kind: 'later_file'; file_id: string; is_published: false }
+type PublishedRecord = BlogRecord | LaterFile;
+interface LaterCache { fileId: string; records: BlogRecord[] }
+/** Người xem cần các chương mở sau tới mức nào: không tải, phải có đủ, hay có thì tốt. */
+export type LaterChapters = 'skip' | 'need' | 'try';
 
-const isStudyLesson = (record: BlogRecord): record is StudyLesson =>
+const isStudyLesson = (record: PublishedRecord): record is StudyLesson =>
     'kind' in record && record.kind === 'study_lesson';
-const isBlogPost = (record: BlogRecord): record is LocalBlog => !isStudyLesson(record);
+const isLaterFile = (record: PublishedRecord): record is LaterFile => 'kind' in record && record.kind === 'later_file';
+const isBlogPost = (record: PublishedRecord): record is LocalBlog => !('kind' in record);
 
 function plainBlog({ pendingImages, uploadedImages, ...blog }: LocalBlog): BlogPost {
     return blog;
@@ -97,23 +107,62 @@ async function purgeBlogCache(): Promise<void> {
     } catch { /* purge lỗi không ảnh hưởng luồng chính */ }
 }
 
-const getBlogRecords = async (isAdmin: boolean): Promise<BlogRecord[]> => {
+const withoutLater = (records: PublishedRecord[]) => records.filter((record): record is BlogRecord => !isLaterFile(record));
+
+/** Ghép các chương mở sau đang có sẵn trên máy; máy chưa có, hoặc có bản cũ, thì trả về undefined. */
+async function joinLaterOnDevice(records: PublishedRecord[]): Promise<BlogRecord[] | undefined> {
+    const fileId = records.find(isLaterFile)?.file_id;
+    if (!fileId) return withoutLater(records);
+    const kept: LaterCache | undefined = await dbGet(BLOG_LATER_KEY);
+    return kept?.fileId === fileId ? [...withoutLater(records), ...kept.records] : undefined;
+}
+
+/**
+ * Ghép các chương mở sau, tải nếu máy chưa có. Mức `need` mà không tải được thì báo lỗi chứ không trả về kho thiếu:
+ * kho thiếu sẽ làm đề đang soạn mất câu, hoặc làm lần phát hành sau mất cả chương.
+ */
+async function joinLater(records: PublishedRecord[], later: LaterChapters): Promise<BlogRecord[]> {
+    if (later === 'skip') return withoutLater(records);
+    try {
+        const ready = await joinLaterOnDevice(records);
+        if (ready) return ready;
+        const fileId = records.find(isLaterFile)!.file_id;
+        const added = withoutLater(await fetchBlogRecords(fileId));
+        await dbSetBatch([[BLOG_LATER_KEY, { fileId, records: added } satisfies LaterCache]]);
+        return [...withoutLater(records), ...added];
+    } catch (error) {
+        if (later === 'need') throw error;
+        console.warn('[Blog] Chưa tải được các chương mở sau:', error);
+        return withoutLater(records);
+    }
+}
+
+const getBlogRecords = async (isAdmin: boolean, later: LaterChapters): Promise<BlogRecord[]> => {
     const cacheKey = isAdmin ? BLOG_LOCAL_KEY : BLOG_READER_KEY;
-    const getCached = async (): Promise<BlogRecord[]> => {
-        const cached: BlogRecord[] | undefined = await dbGet(cacheKey);
+    const getCached = async (): Promise<PublishedRecord[]> => {
+        const cached: PublishedRecord[] | undefined = await dbGet(cacheKey);
         if (cached || isAdmin) return cached ?? [];
         const oldCache: BlogRecord[] = await dbGet(BLOG_LOCAL_KEY) ?? [];
         return publishableRecords(oldCache).filter(record => isBlogPost(record) && record.is_published);
     };
+    if (!isAdmin) {
+        let records: PublishedRecord[];
+        try {
+            const local: PublishedRecord[] | undefined = await dbGet(cacheKey);
+            records = await fetchNewerReaderRecords(local !== undefined) ?? local ?? await getCached();
+        } catch (error) {
+            console.warn('[Blog] Fetch thất bại, dùng cache local:', error);
+            records = await getCached();
+        }
+        return joinLater(records, later);
+    }
     try {
         const local: BlogRecord[] | undefined = await dbGet(cacheKey);
-        const cached = local ?? await getCached();
-        if (!isAdmin) return await fetchNewerReaderRecords(local !== undefined) ?? cached;
         if (local !== undefined) return local;
 
         const fileId = await getBlogIndexFileId();
-        if (!fileId) return cached;
-        const records = await fetchBlogRecords(fileId);
+        if (!fileId) return [];
+        const records = await joinLater(await fetchBlogRecords(fileId), 'need');
         // A local edit from another tab can land while the remote index loads.
         let current = records;
         await dbUpdate<BlogRecord[]>(cacheKey, local => {
@@ -123,11 +172,11 @@ const getBlogRecords = async (isAdmin: boolean): Promise<BlogRecord[]> => {
         return current;
     } catch (error) {
         console.warn('[Blog] Fetch thất bại, dùng cache local:', error);
-        return getCached();
+        return withoutLater(await getCached());
     }
 };
 
-async function fetchBlogRecords(fileId: string): Promise<BlogRecord[]> {
+async function fetchBlogRecords(fileId: string): Promise<PublishedRecord[]> {
     const buffer = await fetchViaCloudflareProxy(fileId);
     const records = await unpackBlogSnapshot(new Uint8Array(buffer));
     if (!Array.isArray(records)) throw new Error('Dữ liệu kho câu hỏi không hợp lệ');
@@ -135,7 +184,7 @@ async function fetchBlogRecords(fileId: string): Promise<BlogRecord[]> {
 }
 
 /** Hỏi máy chủ rồi tải kho mới cho người xem. Kho trên máy đang là bản mới nhất, hoặc không hỏi được mã, thì trả về undefined. */
-async function fetchNewerReaderRecords(hasLocal: boolean): Promise<BlogRecord[] | undefined> {
+async function fetchNewerReaderRecords(hasLocal: boolean): Promise<PublishedRecord[] | undefined> {
     const fileId = await getBlogIndexFileId();
     if (!fileId || (hasLocal && fileId === await dbGet(BLOG_READER_FILE_ID))) return undefined;
     const records = await fetchBlogRecords(fileId);
@@ -152,21 +201,22 @@ function toLibrary(records: BlogRecord[], isAdmin: boolean): StudyLibrary {
 
 /**
  * Có `onChecked` thì người xem nhận ngay kho đang có trên máy, máy chủ được hỏi ở nền. `onChecked` chạy đúng một lần
- * khi hỏi xong, kèm kho mới nếu có; mạng lỗi thì vẫn dùng kho trên máy.
+ * khi hỏi xong, kèm kho mới nếu có; mạng lỗi thì vẫn dùng kho trên máy. `later` là mức cần các chương mở sau; trang quản lý luôn có đủ.
  */
-export const getStudyLibrary = async (isAdmin: boolean, onChecked?: (newer?: StudyLibrary) => void): Promise<StudyLibrary> => {
+export const getStudyLibrary = async (isAdmin: boolean, onChecked?: (newer?: StudyLibrary) => void, later: LaterChapters = 'try'): Promise<StudyLibrary> => {
     if (!isAdmin && onChecked) {
-        const local: BlogRecord[] | undefined = await dbGet(BLOG_READER_KEY).catch(() => undefined);
+        const saved: PublishedRecord[] | undefined = await dbGet(BLOG_READER_KEY).catch(() => undefined);
+        const local = saved && (later === 'skip' ? withoutLater(saved) : await joinLaterOnDevice(saved).catch(() => undefined));
         const library = local && toLibrary(local, false);
         if (library?.blogs.length) {
-            void fetchNewerReaderRecords(true).then(records => onChecked(records && toLibrary(records, false)), error => {
+            void fetchNewerReaderRecords(true).then(records => records && joinLater(records, later)).then(records => onChecked(records && toLibrary(records, false)), error => {
                 console.warn('[Blog] Chưa kiểm được kho mới, dùng kho trên máy:', error);
                 onChecked();
             });
             return library;
         }
     }
-    const records = await getBlogRecords(isAdmin);
+    const records = await getBlogRecords(isAdmin, later);
     if (isAdmin) cacheLocalBlogImages(records.filter(isBlogPost));
     onChecked?.();
     return toLibrary(records, isAdmin);
@@ -316,24 +366,37 @@ export const deleteBlog = async (id: string): Promise<boolean> => {
     }
 };
 
+async function uploadBlogFile(records: PublishedRecord[], caption: string): Promise<string> {
+    const { blob, name } = await packBlogSnapshot(records);
+    const formData = new FormData();
+    formData.append('chat_id', TELEGRAM_CHAT_ID);
+    formData.append('document', blob, name);
+    formData.append('caption', caption);
+    const response = await fetch(`${CLOUDFLARE_PROXY_URL}/proxy/sendDocument`, {
+        method: 'POST', headers: { 'Authorization': ADMIN_AUTH_HEADER }, body: formData
+    });
+    if (!response.ok) throw new Error(`Upload thất bại: ${response.statusText}`);
+    return (await response.json()).result.document.file_id;
+}
+
+/** Các chương mở sau ra một file riêng; không đổi so với lần trước thì dùng lại file cũ, khỏi gửi lại. */
+async function publishLater(records: BlogRecord[]): Promise<LaterCache> {
+    const kept: LaterCache | undefined = await dbGet(BLOG_LATER_KEY);
+    if (kept && JSON.stringify(kept.records) === JSON.stringify(records)) return kept;
+    return { fileId: await uploadBlogFile(records, `[BLOG-V1] Các chương mở sau | ${new Date().toLocaleString('vi-VN')}`), records };
+}
+
 const uploadBlogRecords = async (onProgress?: (pct: number) => void): Promise<{ success: boolean; fileId?: string; blogCount: number }> => {
     try {
         if (onProgress) onProgress(5);
         const records = publishableRecords(await dbGet(BLOG_LOCAL_KEY) ?? []);
         const blogCount = records.filter(isBlogPost).length;
-        const { blob, name } = await packBlogSnapshot(records);
+        const inLater = records.filter(record => isLaterChapter(record.studySection?.chapterId));
+        const later = inLater.length ? await publishLater(inLater) : undefined;
         if (onProgress) onProgress(20);
-
-        const formData = new FormData();
-        formData.append('chat_id', TELEGRAM_CHAT_ID);
-        formData.append('document', blob, name);
-        formData.append('caption', `[BLOG-V1] ${blogCount} bài viết | ${new Date().toLocaleString('vi-VN')}`);
-
-        const uploadRes = await fetch(`${CLOUDFLARE_PROXY_URL}/proxy/sendDocument`, {
-            method: 'POST', headers: { 'Authorization': ADMIN_AUTH_HEADER }, body: formData
-        });
-        if (!uploadRes.ok) throw new Error(`Upload thất bại: ${uploadRes.statusText}`);
-        const newFileId: string = (await uploadRes.json()).result.document.file_id;
+        const main: PublishedRecord[] = later
+            ? [...records.filter(record => !inLater.includes(record)), { kind: 'later_file', file_id: later.fileId, is_published: false }] : records;
+        const newFileId = await uploadBlogFile(main, `[BLOG-V1] ${blogCount} bài viết | ${new Date().toLocaleString('vi-VN')}`);
         if (onProgress) onProgress(80);
 
         const { error: upsertErr } = await supabase.rpc('admin_upsert_blog_index', {
@@ -344,7 +407,7 @@ const uploadBlogRecords = async (onProgress?: (pct: number) => void): Promise<{ 
         if (onProgress) onProgress(95);
         // Keep this browser's reader preview in step with a successful publication.
         try {
-            await dbSetBatch([[BLOG_READER_KEY, records], [BLOG_READER_FILE_ID, newFileId]]);
+            await dbSetBatch([[BLOG_READER_KEY, main], [BLOG_READER_FILE_ID, newFileId], ...(later ? [[BLOG_LATER_KEY, later] as [string, unknown]] : [])]);
         } catch { /* The remote index has already been saved. */ }
 
         // Purge Cloudflare Worker cache ngay sau khi đăng bài mới
@@ -516,7 +579,8 @@ export const fetchBlogsForEditing = async (): Promise<{ blogs: BlogPost[]; loade
             cacheLocalBlogImages(blogs);
             return { blogs: blogs.map(plainBlog), loaded: false };
         }
-        const records = await fetchBlogRecords(fileId);
+        // Kho sửa trên máy phải có đủ mọi chương, vì lần phát hành sau lấy nguyên từ đây.
+        const records = await joinLater(await fetchBlogRecords(fileId), 'need');
         let loaded = true;
         let blogs: LocalBlog[] = [];
         await dbUpdateBatch([BLOG_LOCAL_KEY, OUTCOME_PENDING_SYNC], values => {

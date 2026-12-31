@@ -27,7 +27,7 @@ export interface LessonLine {
     alias?: string;
 }
 
-export interface SpecLesson { id: number; chapterId: string; name: string; periods: number }
+export interface SpecLesson { id: number; chapterId: string; name: string; periods?: number }
 
 export const SPEC_LESSONS: readonly SpecLesson[] = [
     { id: 23, chapterId: 'g10-ch3', name: "Bài 23. Năng lượng. Công cơ học", periods: 2 },
@@ -35,6 +35,9 @@ export const SPEC_LESSONS: readonly SpecLesson[] = [
     { id: 25, chapterId: 'g10-ch3', name: "Bài 25. Động năng, thế năng", periods: 2 },
     { id: 26, chapterId: 'g10-ch3', name: "Bài 26. Cơ năng và định luật bảo toàn cơ năng", periods: 2 },
     { id: 27, chapterId: 'g10-ch3', name: "Bài 27. Hiệu suất", periods: 1 },
+    { id: 28, chapterId: 'g10-ch4', name: "Bài 28. Động lượng" },
+    { id: 29, chapterId: 'g10-ch4', name: "Bài 29. Định luật bảo toàn động lượng" },
+    { id: 30, chapterId: 'g10-ch4', name: "Bài 30. Thực hành: Xác định động lượng của vật trước và sau va chạm" },
 ];
 
 type LineSpec = [id: string, lesson: number, level: LessonLine['level'], source: LessonLineSource, reference: string, text: string, alias?: string];
@@ -91,10 +94,46 @@ const CHAPTER_III: LineSpec[] = [
     ["P25-H3", 25, 2, "DX", "", "Giải thích được mối liên hệ giữa công của lực với động năng, thế năng của vật."],
 ];
 
-export const LESSON_LINES: readonly LessonLine[] = CHAPTER_III.map(([id, lesson, level, source, reference, text, alias]) => ({
-    id: 'g10-ch3-' + id, chapterId: 'g10-ch3', lesson, level, source, reference, text,
-    ...(alias ? { alias: 'g10-ch3-' + alias } : {}),
-}));
+/** Chương V. Động lượng. Bài 30 là bài thực hành: mục tiêu thực hiện thí nghiệm ở mức 0, câu trên giấy gắn vào dòng đề xuất. */
+const CHAPTER_IV: LineSpec[] = [
+    ["28-B1", 28, 1, "SGV", "", "Phát biểu được định nghĩa của động lượng và nêu được ý nghĩa vật lí của đại lượng đó."],
+    ["28-B2", 28, 1, "CT", "YCCĐ 1", "Từ tình huống thực tế, thảo luận để nêu được ý nghĩa vật lí và định nghĩa động lượng.", "28-B1"],
+    ["28-B3", 28, 1, "SGV", "", "Phát biểu và viết được công thức liên hệ giữa lực tác dụng lên vật và tốc độ biến thiên của động lượng (thường được gọi là dạng thứ hai của định luật 2 Newton)."],
+    ["28-H1", 28, 2, "CT", "YCCĐ 4", "Rút ra được mối liên hệ giữa lực tổng hợp tác dụng lên vật và tốc độ thay đổi của động lượng (lực tổng hợp tác dụng lên vật là tốc độ thay đổi của động lượng của vật)."],
+    ["29-B1", 29, 1, "SGV", "", "Thực hiện thí nghiệm và thảo luận, phát biểu được định luật bảo toàn động lượng trong hệ kín."],
+    ["29-H1", 29, 2, "SGV", "", "Thực hiện thí nghiệm và thảo luận được sự thay đổi năng lượng trong các trường hợp va chạm đơn giản."],
+    ["29-H2", 29, 2, "CT", "YCCĐ 5", "Thực hiện thí nghiệm và thảo luận được sự thay đổi năng lượng trong một số trường hợp va chạm đơn giản.", "29-H1"],
+    ["29-H3", 29, 2, "CT", "YCCĐ 6", "Thảo luận để giải thích được một số hiện tượng đơn giản."],
+    ["29-V1", 29, 3, "SGV", "", "Vận dụng được định luật bảo toàn trong một số trường hợp đơn giản."],
+    ["29-V2", 29, 3, "CT", "YCCĐ 3", "Vận dụng được định luật bảo toàn động lượng trong một số trường hợp đơn giản.", "29-V1"],
+    ["29-T", 29, 0, "SGV", "", "Thảo luận để thiết kế phương án hoặc lựa chọn phương án, thực hiện phương án, xác định được tốc độ và đánh giá được động lượng trước và sau va chạm bằng dụng cụ thực hành."],
+    ["30-T1", 30, 0, "SGV", "", "Thiết kế phương án hoặc lựa chọn phương án và thực hiện phương án xác định động lượng của vật trong hai trường hợp va chạm mềm và va chạm đàn hồi."],
+    ["30-T2", 30, 0, "SGV", "", "Lắp ráp được dụng cụ thí nghiệm để xác định động lượng của hai vật va chạm."],
+    ["30-T3", 30, 0, "SGV", "", "Tiến hành thí nghiệm nhanh, chính xác."],
+    ["30-T4", 30, 0, "CT", "YCCĐ 7", "Thảo luận để thiết kế phương án hoặc lựa chọn phương án, thực hiện phương án, xác định được tốc độ và đánh giá được động lượng của vật trước và sau va chạm bằng dụng cụ thực hành.", "29-T"],
+    ["P28-B", 28, 1, "DX", "", "Nêu được khái niệm, đơn vị của xung lượng của lực."],
+    ["P28-H", 28, 2, "DX", "", "Phân tích được sự phụ thuộc của động lượng vào khối lượng, vận tốc và hệ quy chiếu; mối liên hệ giữa động lượng và động năng."],
+    ["P28-V1", 28, 3, "DX", "", "Vận dụng được công thức tính động lượng của một vật, của hệ vật trong một số trường hợp đơn giản."],
+    ["P28-V2", 28, 3, "DX", "", "Vận dụng được mối liên hệ giữa xung lượng của lực và độ biến thiên động lượng trong một số trường hợp đơn giản."],
+    ["P29-B1", 29, 1, "DX", "", "Nêu được khái niệm hệ kín và nhận biết được trường hợp nào xem là hệ kín."],
+    ["P29-B2", 29, 1, "DX", "", "Nêu được đặc điểm của va chạm đàn hồi, va chạm mềm và nhận biết được từng loại."],
+    ["P29-H", 29, 2, "DX", "", "Viết được biểu thức của định luật bảo toàn động lượng cho hệ hai vật trong trường hợp va chạm hoặc tách thành hai phần."],
+    ["P29-V", 29, 3, "DX", "", "Tính được phần động năng hao hụt trong va chạm."],
+    ["P30-B", 30, 1, "DX", "", "Nhận biết được các dụng cụ và công dụng của chúng trong thí nghiệm xác định động lượng của vật trước và sau va chạm."],
+    ["P30-H", 30, 2, "DX", "", "Giải thích được cách đo, trình tự các bước, cách tính động lượng của hệ và nguyên nhân gây sai số của thí nghiệm."],
+    ["P30-V", 30, 3, "DX", "", "Xử lí được bảng số liệu của thí nghiệm để tính tốc độ, động lượng của vật và của hệ trước, sau va chạm."],
+    ["C1-11", 0, 1, "CTP", "Động học, YCCĐ 11", "Nêu được ý nghĩa, đơn vị của gia tốc."],
+    ["C1-15", 0, 3, "CTP", "Động học, YCCĐ 15", "Vận dụng được các công thức của chuyển động thẳng biến đổi đều."],
+    ["C3-25-B1", 0, 1, "SGV", "", "Phát biểu được định nghĩa, viết được công thức tính và biết được đơn vị đo của động năng, thế năng."],
+    ["C3-26-V2", 0, 3, "CTP", "Năng lượng, YCCĐ 7, vế cuối", "Vận dụng được định luật bảo toàn cơ năng trong một số trường hợp đơn giản."],
+];
+
+const LINES: Record<string, LineSpec[]> = { 'g10-ch3': CHAPTER_III, 'g10-ch4': CHAPTER_IV };
+export const LESSON_LINES: readonly LessonLine[] = Object.entries(LINES).flatMap(([chapterId, lines]) =>
+    lines.map(([id, lesson, level, source, reference, text, alias]) => ({
+        id: chapterId + '-' + id, chapterId, lesson, level, source, reference, text,
+        ...(alias ? { alias: chapterId + '-' + alias } : {}),
+    })));
 const BY_ID = new Map(LESSON_LINES.map(line => [line.id, line]));
 
 export const lessonLine = (id: unknown) => typeof id === 'string' ? BY_ID.get(id) : undefined;
@@ -109,6 +148,7 @@ export function topicLesson(topicId: string) {
 /** Bài của câu theo YCCĐ chương trình mà câu được rót vào (programme_row). */
 const LESSON_OF_REQUIREMENT: Record<string, Record<number, number>> = {
     'g10-ch3': { 1: 23, 2: 23, 3: 23, 8: 24, 9: 24, 4: 25, 5: 25, 6: 26, 7: 26, 10: 27 },
+    'g10-ch4': { 1: 28, 4: 28, 2: 29, 3: 29, 5: 29, 6: 29, 7: 30 },
 };
 export function lessonOfProgrammeRow(chapterId: string | undefined, rowId: unknown) {
     if (!chapterId || typeof rowId !== 'string' || !rowId.startsWith(chapterId + '-yc')) return undefined;
