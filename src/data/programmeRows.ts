@@ -50,6 +50,11 @@ const CHAPTER_ROWS: Record<string, { topics: Record<string, string>; rows: RowSp
             [10, [2, 3], 'Vận dụng được hiệu suất trong một số trường hợp thực tế.', 'b'],
         ],
     },
+    // Chương V. Động lượng: 7 YCCĐ, YCCĐ 7 là thực hành.
+    'g10-ch4': {
+        topics: { 'Định nghĩa động lượng': 'momentum', 'Bảo toàn động lượng': 'momentum-conservation', 'Động lượng và va chạm': 'collision' },
+        rows: [[1, [1]], [2, [1]], [3, [2, 3]], [4, [2]], [5, [2]], [6, [2]], [7, []]],
+    },
 };
 
 const ROWS: readonly ProgrammeRow[] = Object.entries(CHAPTER_ROWS).flatMap(([chapterId, { topics, rows }]) =>
